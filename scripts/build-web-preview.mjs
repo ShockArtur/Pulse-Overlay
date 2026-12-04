@@ -38,6 +38,7 @@ const settings = {
   corner: 'top-right',
   messengerSource: 'demo',
   hiddenMessengers: [],
+  enabledWebSessions: [],
   hiddenSections: [],
   sectionOrder: ['messengers', 'news', 'weather', 'horoscope'],
   weatherLocation: {

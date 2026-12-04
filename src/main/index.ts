@@ -7,11 +7,19 @@ import {
   writeFileSync
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { HOTKEY, HOTKEY_ALT, HOTKEY_QUIT, HOTKEY_QUIT_ALT } from '../shared/defaults'
+import {
+  HOTKEY,
+  HOTKEY_ALT,
+  HOTKEY_QUIT,
+  HOTKEY_QUIT_ALT,
+  WEB_SERVICE_META
+} from '../shared/defaults'
+import { WEB_SERVICES } from '../shared/types'
+import type { WebServiceId } from '../shared/types'
 import { registerIpcHandlers } from './ipc'
 import { SettingsStore } from './settings'
 import { createAppTray } from './tray'
-import { disposeWebSessions } from './webSessions'
+import { disposeWebSessions, flushWebSessions, openWebSession } from './webSessions'
 import {
   createMainWindow,
   getMainWindow,
@@ -80,6 +88,18 @@ console.log('[startup] profile:', isolatedUserData)
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 
+function detectSavedWebSessions(): WebServiceId[] {
+  return WEB_SERVICES.filter((id) => {
+    const partition = WEB_SERVICE_META[id].partition.replace(/^persist:/, '')
+    const root = join(app.getPath('userData'), 'Partitions', partition)
+    return (
+      existsSync(join(root, 'Network', 'Cookies')) ||
+      existsSync(join(root, 'Local Storage')) ||
+      existsSync(join(root, 'IndexedDB'))
+    )
+  })
+}
+
 function quitApplication(): void {
   setQuitting(true)
   app.quit()
@@ -94,11 +114,28 @@ async function bootstrap(): Promise<void> {
   Menu.setApplicationMenu(null)
 
   const store = new SettingsStore()
-  const settings = await store.load()
+  let settings = await store.load()
   const window = createMainWindow(settings)
 
   registerIpcHandlers(store)
   createAppTray(window, store, quitApplication)
+
+  // Migrate profiles created before enabledWebSessions existed: restore any
+  // web partition that already has cookies/local storage.
+  if (settings.messengerSource === 'web' && settings.enabledWebSessions.length === 0) {
+    const detected = detectSavedWebSessions()
+    if (detected.length > 0) {
+      settings = await store.save({ enabledWebSessions: detected })
+    }
+  }
+
+  if (settings.messengerSource === 'web' && settings.enabledWebSessions.length > 0) {
+    for (const id of settings.enabledWebSessions) {
+      void openWebSession(id, { background: true }).catch((error: unknown) => {
+        console.warn(`[web:${id}] auto-restore failed:`, error)
+      })
+    }
+  }
 
   const registerShortcut = (accelerator: string, handler: () => void): void => {
     if (!globalShortcut.register(accelerator, handler)) {
@@ -126,9 +163,18 @@ if (!hasSingleInstanceLock) {
     app.quit()
   })
 
-  app.on('before-quit', () => {
+  let quitFlushStarted = false
+  app.on('before-quit', (event) => {
     setQuitting(true)
-    disposeWebSessions()
+    if (quitFlushStarted) return
+    quitFlushStarted = true
+    event.preventDefault()
+    void flushWebSessions()
+      .catch((error: unknown) => console.warn('[web] flush before quit failed:', error))
+      .finally(() => {
+        disposeWebSessions()
+        app.quit()
+      })
   })
 
   app.on('will-quit', () => {

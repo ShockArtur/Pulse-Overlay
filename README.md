@@ -199,6 +199,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
   "corner": "top-right",
   "messengerSource": "demo",
   "hiddenMessengers": [],
+  "enabledWebSessions": [],
   "hiddenSections": [],
   "sectionOrder": ["messengers", "news", "weather", "horoscope"],
   "weatherLocation": {
@@ -212,7 +213,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
 }
 ```
 
-Допустимые значения: `opacity` — 0.55…1, `corner` — `top-left | top-right | bottom-left | bottom-right`, `messengerSource` — `demo | web | system | matrix`, `hiddenMessengers` — массив из `max | telegram | vk | whatsapp`, `hiddenSections` — массив из `messengers | news | weather | horoscope`, `sectionOrder` — порядок этих же блоков. Запись атомарная (temp + rename), значения нормализуются в main-процессе. Свёрнутость полосы вкладок хранится отдельно в `localStorage` (`pulse:messenger-tabs-collapsed`).
+Допустимые значения: `opacity` — 0.55…1, `corner` — `top-left | top-right | bottom-left | bottom-right`, `messengerSource` — `demo | web | system | matrix`, `hiddenMessengers` — массив из `max | telegram | vk | whatsapp`, `enabledWebSessions` — массив из `max | telegram | vk | whatsapp`, `hiddenSections` — массив из `messengers | news | weather | horoscope`, `sectionOrder` — порядок этих же блоков. Запись атомарная (temp + rename), значения нормализуются в main-процессе. Свёрнутость полосы вкладок хранится отдельно в `localStorage` (`pulse:messenger-tabs-collapsed`).
 
 ---
 
@@ -287,7 +288,8 @@ npm run refs          # обновить ./references (git clone → tarball fal
 2. В разделе «Web-сессии» нажмите **«Войти»** у MAX, Telegram, VK или WhatsApp.
 3. Войдите в официальном web-клиенте (QR/телефон/пароль). Cookies сохраняются в постоянной partition внутри `pulse-profile`.
 4. Окно входа можно свернуть — web-клиент продолжит работать в фоне; кнопка «Открыть» в настройках вернёт его. Кнопка «Выйти» удаляет cookies и локальные данные сессии.
-5. Сохраните настройки — виджет начнёт показывать уведомления из web-сессий.
+5. Сохраните настройки — виджет начнёт показывать уведомления из web-сессий. Подключённые сервисы запоминаются в `enabledWebSessions` и при следующем запуске восстанавливаются скрыто (без всплывающих окон).
+6. При выходе приложение явно сохраняет cookies, localStorage и IndexedDB; профиль можно переносить вместе с папкой `pulse-profile`.
 
 Ограничения текущей реализации:
 

@@ -89,7 +89,10 @@ function showRuntimeWindow(runtime: SessionRuntime): void {
   runtime.window.focus()
 }
 
-export async function openWebSession(id: WebServiceId): Promise<void> {
+export async function openWebSession(
+  id: WebServiceId,
+  options: { background?: boolean } = {}
+): Promise<void> {
   if (!isWebService(id)) throw new Error('Неизвестный мессенджер')
   const existing = runtimes.get(id)
   if (existing) {
@@ -98,6 +101,7 @@ export async function openWebSession(id: WebServiceId): Promise<void> {
   }
 
   const meta = WEB_SERVICE_META[id]
+  const background = options.background === true
   configureSession(id)
 
   const window = new BrowserWindow({
@@ -148,13 +152,14 @@ export async function openWebSession(id: WebServiceId): Promise<void> {
   })
 
   window.webContents.on('did-finish-load', () => {
+    if (background) return
     if (window.isVisible()) return
     window.show()
     sendUpdate()
   })
 
   window.on('ready-to-show', () => {
-    if (!window.isVisible()) window.show()
+    if (!background && !window.isVisible()) window.show()
   })
 
   let reloadAttempts = 0
@@ -163,7 +168,12 @@ export async function openWebSession(id: WebServiceId): Promise<void> {
     event.preventDefault()
     // Keep the web client alive (and visible in the taskbar) instead of
     // silently hiding it: a vanished login window looks like a crash.
+    void flushSession(window.webContents.session)
     window.minimize()
+  })
+
+  window.on('minimize', () => {
+    void flushSession(window.webContents.session)
   })
 
   window.on('closed', () => {
@@ -196,9 +206,11 @@ export async function openWebSession(id: WebServiceId): Promise<void> {
   })
 
   // Some login pages never fire ready-to-show; still give the user a window.
-  setTimeout(() => {
-    if (!window.isDestroyed() && !window.isVisible()) window.show()
-  }, 2500)
+  if (!background) {
+    setTimeout(() => {
+      if (!window.isDestroyed() && !window.isVisible()) window.show()
+    }, 2500)
+  }
 
   sendUpdate()
 }
@@ -217,6 +229,25 @@ export async function logoutWebSession(id: WebServiceId): Promise<void> {
   await ses.clearStorageData()
   await ses.clearCache()
   sendUpdate()
+}
+
+async function flushSession(ses: Electron.Session): Promise<void> {
+  try {
+    await Promise.allSettled([ses.cookies.flushStore(), ses.flushStorageData()])
+  } catch {
+    // A closed/crashed session must not block app shutdown.
+  }
+}
+
+/** Persist cookies, localStorage and IndexedDB before the process exits. */
+export async function flushWebSessions(): Promise<void> {
+  const flushes = WEB_SERVICES.map((id) =>
+    flushSession(session.fromPartition(WEB_SERVICE_META[id].partition))
+  )
+  await Promise.race([
+    Promise.allSettled(flushes),
+    new Promise<void>((resolve) => setTimeout(resolve, 2500))
+  ])
 }
 
 export function disposeWebSessions(): void {

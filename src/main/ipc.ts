@@ -54,6 +54,15 @@ export function registerIpcHandlers(store: SettingsStore): void {
     const before = store.get()
     const next = await store.save(rawPatch)
     applyWindowSettings(next, before.corner !== next.corner)
+
+    if (next.messengerSource === 'web' && before.messengerSource !== 'web') {
+      for (const id of next.enabledWebSessions) {
+        void openWebSession(id, { background: true }).catch((error: unknown) => {
+          console.warn(`[web:${id}] open after source switch failed:`, error)
+        })
+      }
+    }
+
     return next
   })
 
@@ -96,14 +105,22 @@ export function registerIpcHandlers(store: SettingsStore): void {
     if (typeof rawService !== 'string' || !WEB_SERVICES.includes(rawService as WebServiceId)) {
       throw new Error('Неизвестный мессенджер')
     }
-    await openWebSession(rawService as WebServiceId)
+    const id = rawService as WebServiceId
+    await openWebSession(id)
+    if (!store.get().enabledWebSessions.includes(id)) {
+      await store.save({ enabledWebSessions: [...store.get().enabledWebSessions, id] })
+    }
   })
 
   handle('web-sessions:logout', async (_event, rawService) => {
     if (typeof rawService !== 'string' || !WEB_SERVICES.includes(rawService as WebServiceId)) {
       throw new Error('Неизвестный мессенджер')
     }
-    await logoutWebSession(rawService as WebServiceId)
+    const id = rawService as WebServiceId
+    await logoutWebSession(id)
+    await store.save({
+      enabledWebSessions: store.get().enabledWebSessions.filter((value) => value !== id)
+    })
   })
 
   handle('window:hide', () => {

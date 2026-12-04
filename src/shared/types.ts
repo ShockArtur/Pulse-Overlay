@@ -110,6 +110,8 @@ export interface Settings {
   messengerSource: MessengerSource
   /** Messenger tabs hidden from the widget. */
   hiddenMessengers: WebServiceId[]
+  /** Web sessions that should be restored after restart. */
+  enabledWebSessions: WebServiceId[]
   /** Whole widget sections hidden from the dashboard. */
   hiddenSections: WidgetSection[]
   /** Display order of all dashboard sections. */

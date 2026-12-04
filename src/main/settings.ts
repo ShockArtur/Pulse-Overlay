@@ -74,6 +74,15 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
           )
         ]
       : [...base.hiddenMessengers],
+    enabledWebSessions: Array.isArray(candidate.enabledWebSessions)
+      ? [
+          ...new Set(
+            candidate.enabledWebSessions.filter((value): value is WebServiceId =>
+              isOneOf(WEB_SERVICES, value)
+            )
+          )
+        ]
+      : [...base.enabledWebSessions],
     hiddenSections: Array.isArray(candidate.hiddenSections)
       ? [
           ...new Set(
