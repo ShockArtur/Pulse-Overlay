@@ -21,7 +21,7 @@ npm run dev
 
 `npm run dev` запускает Vite-сервер и Electron-окно. Это НЕ `npm run tauri dev`: Tauri в этом окружении недоступен.
 
-Самый простой запуск на Windows — двойной клик по [start.cmd](start.cmd): он очищает `ELECTRON_RUN_AS_NODE` и запускает собранный `dist/win-unpacked/Pulse Overlay.exe` либо dev-режим.
+Для исходников самый простой запуск на Windows — двойной клик по [start.cmd](start.cmd): он очищает `ELECTRON_RUN_AS_NODE` и запускает собранный `dist/win-unpacked/Pulse Overlay.exe` либо dev-режим. В portable-сборке используйте обычный `Pulse Overlay Launcher.exe`.
 
 Если `npm install` не смог скачать бинарник Electron (сеть/GitHub rate limit), установите его отдельно:
 
@@ -42,7 +42,7 @@ start docs\preview.html
 
 `docs/preview.html` — автономный файл с мок-данными (демо-сообщения, демо-новости, Europa Plus-гороскоп). Это только визуальный предпросмотр: без always-on-top, трея и реальных уведомлений. Файл не требует локального сервера.
 
-Для переноса на другой ПК: распакуйте `dist/Pulse-Overlay-portable.zip` и запустите **`Pulse Overlay.cmd`** (не `.exe` напрямую). Лаунчер добавляет `--no-sandbox`, необходимый в restricted/VDI-сессиях. npm, Rust и Edge для этого не нужны — внутри Electron со своим Chromium.
+Для переноса на другой ПК: распакуйте portable-архив и запустите **`Pulse Overlay Launcher.exe`** — это обычный exe, без cmd. Он добавляет `--no-sandbox --disable-gpu`, необходимые в restricted/VDI-сессиях. `Pulse Overlay.cmd` остаётся резервным вариантом. npm, Rust и Edge для этого не нужны — внутри Electron со своим Chromium.
 
 Другие команды:
 
@@ -100,7 +100,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
    npm run dev
    ```
    `npm run dev` и `start.cmd` уже очищают её для дочернего процесса. Если приложение запускается из другого лаунчера, удалите переменную в его окружении.
-2. **Запускайте через лаунчер, а не `.exe` напрямую.** В restricted/VDI-сессиях Chromium sandbox может падать с `0x80000003`; [start.cmd](start.cmd) и `Pulse Overlay.cmd` внутри portable-сборки добавляют `--no-sandbox`. Прямой запуск `Pulse Overlay.exe` в такой сессии может не открыть окно.
+2. **Запускайте через лаунчер, а не технический core.** В restricted/VDI-сессиях Chromium sandbox может падать с `0x80000003`; `Pulse Overlay Launcher.exe` внутри portable-сборки (а также [start.cmd](start.cmd) для dev) добавляет `--no-sandbox --disable-gpu`. Прямой запуск `Pulse Overlay.exe` в такой сессии может не открыть окно.
 3. **Проверьте режим совместимости.** Если обычный лаунчер не помогает, запустите [start-compat.cmd](start-compat.cmd) — он использует `--no-sandbox --disable-gpu` и пишет лог. Это менее безопасно, поэтому только как диагностический/аварийный вариант.
 4. **Посмотрите лог.** Запустите [start-debug.cmd](start-debug.cmd) — он пишет `%TEMP%\pulse-overlay.log` и оставляет консоль открытой. Либо в PowerShell:
    ```powershell
@@ -119,7 +119,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
 .
 ├── build/                      # icon.png / icon.ico для electron-builder
 ├── docs/                       # real-app.png, preview.html, settings.png, horoscope.png
-├── launchers/                  # Pulse Overlay.cmd + README.txt для portable-сборки
+├── launchers/                  # Pulse Overlay Launcher.exe + fallback .cmd + README.txt
 ├── resources/                  # tray.png и icon.png, копируются в packaged app
 ├── scripts/
 │   ├── build-web-preview.mjs   # автономный docs/preview.html

@@ -1,8 +1,11 @@
 Pulse Overlay — portable build
 ==============================
 
-1. Запускайте "Pulse Overlay.cmd", а не .exe напрямую.
-   Лаунчер добавляет --no-sandbox, необходимый в restricted/VDI-сессиях.
+1. Запускайте "Pulse Overlay Launcher.exe" — обычный exe-файл.
+   Он запускает Pulse Overlay.exe с --no-sandbox --disable-gpu,
+   необходимыми в restricted/VDI-сессиях. "Pulse Overlay.exe" — технический
+   core, напрямую его запускать не нужно.
+   Резервный вариант — "Pulse Overlay.cmd".
 
 2. Если Windows SmartScreen показывает предупреждение:
    More info -> Run anyway. Сборка не подписана.

@@ -17,6 +17,8 @@ extraResources:
   - from: resources
     to: .
 extraFiles:
+  - from: launchers/Pulse Overlay Launcher.exe
+    to: Pulse Overlay Launcher.exe
   - from: launchers/Pulse Overlay.cmd
     to: Pulse Overlay.cmd
   - from: launchers/README.txt
