@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
-import { Activity, RefreshCw, TriangleAlert } from 'lucide-react'
+import {
+  Activity,
+  CloudSun,
+  GripVertical,
+  MessagesSquare,
+  Newspaper,
+  RefreshCw,
+  Sparkles,
+  TriangleAlert
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import type { Settings, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
-import { HOTKEY } from '../../shared/defaults'
+import { HOTKEY, WINDOW_HEIGHT } from '../../shared/defaults'
 import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
 import { MessengerWidget } from './components/MessengerWidget'
@@ -14,12 +24,33 @@ import { formatClock, formatHotkey } from './utils/format'
 
 const hasBridge = typeof window !== 'undefined' && typeof window.widgetApi !== 'undefined'
 
+const SECTION_ICONS: Record<WidgetSection, LucideIcon> = {
+  messengers: MessagesSquare,
+  news: Newspaper,
+  weather: CloudSun,
+  horoscope: Sparkles
+}
+
+const SECTION_LABELS: Record<WidgetSection, string> = {
+  messengers: 'Мессенджеры',
+  news: 'Новости',
+  weather: 'Погода',
+  horoscope: 'Гороскоп'
+}
+
 export default function App(): JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [clock, setClock] = useState(() => formatClock())
   const [reloadToken, setReloadToken] = useState(0)
+  const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
+  const [dragOverSection, setDragOverSection] = useState<WidgetSection | null>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const dockRef = useRef<HTMLDivElement>(null)
+  const footerRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(formatClock()), 15_000)
@@ -81,6 +112,78 @@ export default function App(): JSX.Element {
     [settings]
   )
 
+  const showSection = useCallback(
+    async (section: WidgetSection) => {
+      if (!settings) return
+      try {
+        const saved = await window.widgetApi.settings.save({
+          hiddenSections: (settings.hiddenSections ?? []).filter((value) => value !== section)
+        })
+        setSettings(saved)
+      } catch (error) {
+        console.warn('Failed to show widget section:', error)
+      }
+    },
+    [settings]
+  )
+
+  const reorderSections = useCallback(
+    async (from: WidgetSection, to: WidgetSection) => {
+      if (!settings || from === to) return
+      const current = settings.sectionOrder ?? [...WIDGET_SECTIONS]
+      const next = current.filter((section) => section !== from)
+      const target = next.indexOf(to)
+      next.splice(target < 0 ? next.length : target, 0, from)
+      try {
+        const saved = await window.widgetApi.settings.save({ sectionOrder: next })
+        setSettings(saved)
+      } catch (error) {
+        console.warn('Failed to reorder widget sections:', error)
+      }
+    },
+    [settings]
+  )
+
+  const measureAndResize = useCallback(() => {
+    if (!hasBridge) return
+    if (settingsOpen) {
+      void window.widgetApi.window.setContentHeight(WINDOW_HEIGHT)
+      return
+    }
+    const content = contentRef.current
+    const main = mainRef.current
+    if (!content || !main) return
+    const mainStyle = window.getComputedStyle(main)
+    const padding =
+      (Number.parseFloat(mainStyle.paddingTop) || 0) +
+      (Number.parseFloat(mainStyle.paddingBottom) || 0)
+    const height =
+      (headerRef.current?.offsetHeight ?? 0) +
+      (footerRef.current?.offsetHeight ?? 0) +
+      (dockRef.current?.offsetHeight ?? 0) +
+      content.offsetHeight +
+      padding
+    void window.widgetApi.window.setContentHeight(height)
+  }, [settingsOpen])
+
+  useLayoutEffect(() => {
+    if (!settings || !hasBridge) return
+    let frame = 0
+    const schedule = (): void => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(measureAndResize)
+    }
+    schedule()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(schedule)
+    if (contentRef.current) observer.observe(contentRef.current)
+    if (dockRef.current) observer.observe(dockRef.current)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [measureAndResize, settings, settingsOpen])
+
   if (!hasBridge) {
     return (
       <div className="widget-shell items-center justify-center p-6">
@@ -138,9 +241,45 @@ export default function App(): JSX.Element {
   }
 
   const hiddenSections = settings.hiddenSections ?? []
-  const allSectionsHidden = WIDGET_SECTIONS.every((section) =>
-    hiddenSections.includes(section)
+  const sectionOrder = (settings.sectionOrder ?? [...WIDGET_SECTIONS]).filter((section) =>
+    WIDGET_SECTIONS.includes(section)
   )
+  const visibleSections = sectionOrder.filter((section) => !hiddenSections.includes(section))
+  const hiddenOrder = sectionOrder.filter((section) => hiddenSections.includes(section))
+  const allSectionsHidden = visibleSections.length === 0
+
+  const renderSection = (section: WidgetSection): JSX.Element | null => {
+    switch (section) {
+      case 'messengers':
+        return (
+          <MessengerWidget
+            source={settings.messengerSource}
+            hiddenMessengers={settings.hiddenMessengers}
+            onOpenSettings={openSettings}
+            onHide={() => void hideSection('messengers')}
+          />
+        )
+      case 'news':
+        return <NewsWidget feeds={settings.rssFeeds} onHide={() => void hideSection('news')} />
+      case 'weather':
+        return (
+          <WeatherWidget
+            location={settings.weatherLocation}
+            onHide={() => void hideSection('weather')}
+          />
+        )
+      case 'horoscope':
+        return (
+          <HoroscopeWidget
+            sign={settings.zodiacSign}
+            onSelectSign={changeZodiacSign}
+            onHide={() => void hideSection('horoscope')}
+          />
+        )
+      default:
+        return null
+    }
+  }
 
   return (
     <div
@@ -152,52 +291,116 @@ export default function App(): JSX.Element {
         void window.widgetApi.window.setHoverOpacity(false)
       }}
     >
-      <Header clock={clock} alwaysOnTop={settings.alwaysOnTop} onOpenSettings={openSettings} />
+      <div ref={headerRef} className="relative z-10 shrink-0">
+        <Header clock={clock} alwaysOnTop={settings.alwaysOnTop} onOpenSettings={openSettings} />
+      </div>
 
-      <main className="widget-scroll relative z-10 min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-1">
-        {!hiddenSections.includes('messengers') ? (
-          <MessengerWidget
-            source={settings.messengerSource}
-            hiddenMessengers={settings.hiddenMessengers}
-            onOpenSettings={openSettings}
-            onHide={() => void hideSection('messengers')}
-          />
-        ) : null}
-        {!hiddenSections.includes('news') ? (
-          <NewsWidget feeds={settings.rssFeeds} onHide={() => void hideSection('news')} />
-        ) : null}
-        {!hiddenSections.includes('weather') ? (
-          <WeatherWidget
-            location={settings.weatherLocation}
-            onHide={() => void hideSection('weather')}
-          />
-        ) : null}
-        {!hiddenSections.includes('horoscope') ? (
-          <HoroscopeWidget
-            sign={settings.zodiacSign}
-            onSelectSign={changeZodiacSign}
-            onHide={() => void hideSection('horoscope')}
-          />
-        ) : null}
-
-        {allSectionsHidden ? (
-          <section className="glass-card flex min-h-[220px] flex-col items-center justify-center px-5 text-center">
-            <p className="text-[12px] font-medium text-slate-200">Все блоки скрыты</p>
-            <p className="mt-1.5 max-w-[260px] text-[10px] leading-relaxed text-slate-500">
-              Мессенджеры, новости, погоду и гороскоп можно вернуть в настройках.
-            </p>
-            <button
-              type="button"
-              onClick={openSettings}
-              className="mt-3 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-1.5 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
+      <main
+        ref={mainRef}
+        className="widget-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-3 py-1"
+      >
+        <div ref={contentRef} className="space-y-1">
+          {visibleSections.map((section) => (
+            <div
+              key={section}
+              data-section={section}
+              draggable
+              aria-grabbed={draggedSection === section}
+              onDragStart={(event) => {
+                const target = event.target as HTMLElement
+                if (target.closest('button, a, input, textarea, select')) {
+                  event.preventDefault()
+                  return
+                }
+                setDraggedSection(section)
+                event.dataTransfer.effectAllowed = 'move'
+                event.dataTransfer.setData('text/plain', section)
+              }}
+              onDragOver={(event) => {
+                if (!draggedSection || draggedSection === section) return
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'move'
+                setDragOverSection(section)
+              }}
+              onDrop={(event) => {
+                event.preventDefault()
+                if (draggedSection && draggedSection !== section) {
+                  void reorderSections(draggedSection, section)
+                }
+                setDraggedSection(null)
+                setDragOverSection(null)
+              }}
+              onDragEnd={() => {
+                setDraggedSection(null)
+                setDragOverSection(null)
+              }}
+              className={`group relative rounded-2xl transition ${
+                draggedSection === section ? 'opacity-50' : ''
+              } ${
+                dragOverSection === section && draggedSection !== section
+                  ? 'ring-1 ring-cyan-300/50'
+                  : ''
+              }`}
             >
-              Настроить блоки
-            </button>
-          </section>
-        ) : null}
+              <span
+                className="pointer-events-auto absolute left-1/2 top-0 z-20 flex h-3.5 w-7 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border border-white/10 bg-[#0b111e] text-slate-700 opacity-40 transition group-hover:text-slate-400 group-hover:opacity-100"
+                title="Перетащите, чтобы изменить порядок"
+                aria-hidden="true"
+              >
+                <GripVertical size={9} />
+              </span>
+              {renderSection(section)}
+            </div>
+          ))}
+
+          {allSectionsHidden ? (
+            <section className="glass-card flex min-h-[220px] flex-col items-center justify-center px-5 text-center">
+              <p className="text-[12px] font-medium text-slate-200">Все блоки скрыты</p>
+              <p className="mt-1.5 max-w-[260px] text-[10px] leading-relaxed text-slate-500">
+                Верните блоки иконками внизу или в настройках.
+              </p>
+              <button
+                type="button"
+                onClick={openSettings}
+                className="mt-3 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-1.5 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
+              >
+                Настроить блоки
+              </button>
+            </section>
+          ) : null}
+        </div>
       </main>
 
-      <footer className="relative z-10 flex h-5 shrink-0 items-center justify-between border-t border-white/[0.055] px-4 text-[8px] text-slate-600">
+      {hiddenOrder.length > 0 ? (
+        <div
+          ref={dockRef}
+          className="relative z-10 flex h-7 shrink-0 items-center gap-1.5 border-t border-white/[0.045] px-4"
+        >
+          <span className="mr-1 text-[7.5px] uppercase tracking-[0.14em] text-slate-700">
+            скрыто
+          </span>
+          {hiddenOrder.map((section) => {
+            const Icon = SECTION_ICONS[section]
+            return (
+              <button
+                key={section}
+                type="button"
+                onClick={() => void showSection(section)}
+                title={`Показать: ${SECTION_LABELS[section]}`}
+                aria-label={`Показать блок ${SECTION_LABELS[section]}`}
+                className="flex size-5 items-center justify-center rounded-md border border-white/[0.07] bg-white/[0.025] text-slate-500 transition hover:border-cyan-300/25 hover:bg-cyan-300/[0.08] hover:text-cyan-200"
+              >
+                <Icon size={11} />
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+
+      <footer
+        ref={footerRef}
+        className="relative z-10 flex h-5 shrink-0 items-center justify-between border-t border-white/[0.055] px-4 text-[8px] text-slate-600"
+      >
         <span className="flex items-center gap-1.5">
           <span className="size-1 rounded-full bg-emerald-300/80 shadow-[0_0_6px_rgba(110,231,183,0.5)]" />
           {settings.alwaysOnTop ? 'always on top' : 'windowed'}

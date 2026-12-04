@@ -18,6 +18,7 @@ import {
   getMainWindow,
   openExternalSafely,
   resetWindowPosition,
+  resizeWindowToContent,
   setWindowHover
 } from './window'
 import {
@@ -114,6 +115,13 @@ export function registerIpcHandlers(store: SettingsStore): void {
       throw new Error('Некорректное положение окна')
     }
     resetWindowPosition(rawCorner as Corner)
+  })
+
+  handle('window:set-content-height', (_event, rawHeight) => {
+    if (typeof rawHeight !== 'number' || !Number.isFinite(rawHeight)) {
+      throw new Error('Некорректная высота окна')
+    }
+    resizeWindowToContent(rawHeight)
   })
 
   handle('window:set-hover-opacity', (_event, rawHovered) => {

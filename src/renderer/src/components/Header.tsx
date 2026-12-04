@@ -32,7 +32,7 @@ export function Header({ clock, alwaysOnTop, onOpenSettings }: HeaderProps): JSX
               desk
             </span>
           </div>
-          <p className="truncate text-[10px] text-slate-500">messages · news · weather · horoscope</p>
+          <p className="truncate text-[10px] text-slate-500">messages · news · weather</p>
         </div>
       </div>
 

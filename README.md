@@ -67,6 +67,8 @@ npm run refs          # обновить ./references (git clone → tarball fal
 |---|---|---|
 | Окно-оверлей | ✅ | `frame:false`, `transparent:true`, `alwaysOnTop` с уровнем `screen-saver`, `skipTaskbar`, позиция top-right, drag за header |
 | Glassmorphism UI | ✅ | Тёмный «стеклянный» фон, градиенты, blur-карточки, анимации; прозрачность всего окна 55–100% через `setOpacity`; при наведении окно становится полностью непрозрачным. Целые блоки «Мессенджеры», «Новости», «Погода», «Гороскоп» скрываются в настройках или кнопкой в заголовке блока |
+| Динамическая высота | ✅ | Окно подстраивается под видимые блоки (200–750 px), при открытии настроек временно разворачивается; для нижних углов сохраняется нижняя привязка |
+| Порядок блоков | ✅ | Drag-and-drop карточек, порядок хранится в `sectionOrder`; иконки скрытых блоков в нижней панели возвращают их одним кликом |
 | Сворачивание/скрытие | ✅ | Глобальный shortcut `Ctrl+Shift+Space`, кнопка в header, пункт трея |
 | Системный трей | ✅ | Показать/скрыть, настройки, сброс позиции, выход; окно также имеет запись в панели задач и кнопку `×` как fallback, если трей скрыт |
 | Мессенджеры | ✅ web-сессии + демо | 4 вкладки (MAX, Telegram, ВКонтакте, WhatsApp), вход в отдельных web-окнах, cookies сохраняются, Notification API перехватывается, unread-бейджи и 3 последних уведомления. Ненужные вкладки скрываются в настройках, всю полосу можно свернуть кнопкой в header |
@@ -198,6 +200,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
   "messengerSource": "demo",
   "hiddenMessengers": [],
   "hiddenSections": [],
+  "sectionOrder": ["messengers", "news", "weather", "horoscope"],
   "weatherLocation": {
     "name": "Москва",
     "latitude": 55.7558,
@@ -209,7 +212,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
 }
 ```
 
-Допустимые значения: `opacity` — 0.55…1, `corner` — `top-left | top-right | bottom-left | bottom-right`, `messengerSource` — `demo | web | system | matrix`, `hiddenMessengers` — массив из `max | telegram | vk | whatsapp`, `hiddenSections` — массив из `messengers | news | weather | horoscope`. Запись атомарная (temp + rename), значения нормализуются в main-процессе. Свёрнутость полосы вкладок хранится отдельно в `localStorage` (`pulse:messenger-tabs-collapsed`).
+Допустимые значения: `opacity` — 0.55…1, `corner` — `top-left | top-right | bottom-left | bottom-right`, `messengerSource` — `demo | web | system | matrix`, `hiddenMessengers` — массив из `max | telegram | vk | whatsapp`, `hiddenSections` — массив из `messengers | news | weather | horoscope`, `sectionOrder` — порядок этих же блоков. Запись атомарная (temp + rename), значения нормализуются в main-процессе. Свёрнутость полосы вкладок хранится отдельно в `localStorage` (`pulse:messenger-tabs-collapsed`).
 
 ---
 
@@ -291,6 +294,8 @@ npm run refs          # обновить ./references (git clone → tarball fal
 - перехватываются **новые** системные `Notification`/`ServiceWorkerRegistration.showNotification`; история чатов и старые непрочитанные не импортируются;
 - web-клиенты должны сами вызывать Notification API; если сервис рисует только внутренние toast-уведомления, текст может не появиться;
 - **native transparency отключена**: в этой Windows-сессии прозрачное Electron-окно принимает мышь, но его содержимое не композитится. Используется сплошной тёмный фон + `setOpacity`; на обычном desktop можно вернуть `transparent:true` в `src/main/window.ts`;
+- высота окна подстраивается под видимые блоки: renderer измеряет содержимое и вызывает `window.setContentHeight`, main ограничивает высоту 200–750 px; при открытых настройках окно временно разворачивается до 750 px;
+- порядок блоков меняется drag-and-drop; скрытые блоки доступны иконками в нижней панели;
 - для стабильности web-окон используется `--disable-gpu` в лаунчерах; принудительное `app.disableHardwareAcceleration()` убрано;
 - закрытие окна входа сворачивает его в панель задач, а не уничтожает сессию;
 - при падении renderer web-клиента приложение автоматически перезагружает окно до двух раз;

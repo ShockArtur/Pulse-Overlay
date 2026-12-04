@@ -7,6 +7,7 @@ import { WINDOW_HEIGHT, WINDOW_WIDTH } from '../shared/defaults'
 import type { Corner, Settings } from '../shared/types'
 
 const EDGE_MARGIN = 16
+const MIN_CONTENT_HEIGHT = 200
 
 let mainWindow: BrowserWindow | null = null
 let quitting = false
@@ -67,6 +68,26 @@ function positionWindow(corner: Corner): void {
 
 export function resetWindowPosition(corner: Corner): void {
   positionWindow(corner)
+}
+
+export function resizeWindowToContent(contentHeight: number): void {
+  if (!mainWindow || !Number.isFinite(contentHeight)) return
+  const current = mainWindow.getBounds()
+  const display = screen.getDisplayMatching(current)
+  const maxHeight = Math.min(WINDOW_HEIGHT, display.workArea.height - EDGE_MARGIN * 2)
+  const target = Math.round(
+    Math.min(maxHeight, Math.max(MIN_CONTENT_HEIGHT, contentHeight))
+  )
+  if (Math.abs(current.height - target) < 2) return
+
+  const bottomAnchored =
+    current.y + current.height >= display.workArea.y + display.workArea.height - 4
+  mainWindow.setBounds({
+    x: current.x,
+    y: bottomAnchored ? current.y + current.height - target : current.y,
+    width: current.width,
+    height: target
+  })
 }
 
 export function showMainWindow(): void {

@@ -83,6 +83,18 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
           )
         ]
       : [...base.hiddenSections],
+    sectionOrder: (() => {
+      const input = Array.isArray(candidate.sectionOrder) ? candidate.sectionOrder : []
+      const order = [
+        ...new Set(
+          input.filter((value): value is WidgetSection => isOneOf(WIDGET_SECTIONS, value))
+        )
+      ]
+      for (const section of WIDGET_SECTIONS) {
+        if (!order.includes(section)) order.push(section)
+      }
+      return order
+    })(),
     weatherLocation: normalizeWeatherLocation(candidate.weatherLocation, base.weatherLocation)
   }
 }

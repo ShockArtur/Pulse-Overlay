@@ -83,6 +83,7 @@ export function createDefaultSettings(): Settings {
     messengerSource: 'demo',
     hiddenMessengers: [],
     hiddenSections: [],
+    sectionOrder: ['messengers', 'news', 'weather', 'horoscope'],
     weatherLocation: { ...DEFAULT_WEATHER_LOCATION }
   }
 }

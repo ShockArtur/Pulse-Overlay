@@ -112,6 +112,8 @@ export interface Settings {
   hiddenMessengers: WebServiceId[]
   /** Whole widget sections hidden from the dashboard. */
   hiddenSections: WidgetSection[]
+  /** Display order of all dashboard sections. */
+  sectionOrder: WidgetSection[]
   /** City used by the weather block. */
   weatherLocation: WeatherLocation
 }
@@ -187,6 +189,8 @@ export interface WidgetApi {
   window: {
     hide: () => Promise<void>
     resetPosition: (corner: Corner) => Promise<void>
+    /** Resize the widget to the measured content height (clamped in main). */
+    setContentHeight: (height: number) => Promise<void>
     /** While hovering, the widget becomes fully opaque; false restores settings.opacity. */
     setHoverOpacity: (hovered: boolean) => Promise<void>
   }

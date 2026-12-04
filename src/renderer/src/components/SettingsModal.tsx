@@ -413,8 +413,8 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
               })}
             </div>
             <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
-              Скрытые блоки убираются с главного экрана. Вернуть их можно здесь или кнопкой
-              «Показать все».
+              Скрытые блоки убираются с главного экрана; вернуть их можно здесь или иконками внизу.
+              Порядок блоков меняется перетаскиванием карточек.
             </p>
           </section>
 

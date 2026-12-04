@@ -39,6 +39,7 @@ const settings = {
   messengerSource: 'demo',
   hiddenMessengers: [],
   hiddenSections: [],
+  sectionOrder: ['messengers', 'news', 'weather', 'horoscope'],
   weatherLocation: {
     name: 'Москва',
     latitude: 55.7558,
@@ -155,7 +156,12 @@ window.widgetApi = {
     logout: async () => {},
     onUpdate: () => () => {}
   },
-  window: { hide: async () => {}, resetPosition: async () => {} },
+  window: {
+    hide: async () => {},
+    resetPosition: async () => {},
+    setContentHeight: async () => {},
+    setHoverOpacity: async () => {}
+  },
   app: { openExternal: async (url) => { window.open(url, '_blank', 'noopener'); }, getInfo: async () => ({ version: '0.1.0-preview', platform: 'browser', hotkey: 'CommandOrControl+Shift+Space', userDataPath: '' }) },
   events: { onOpenSettings: () => () => {} }
 };
