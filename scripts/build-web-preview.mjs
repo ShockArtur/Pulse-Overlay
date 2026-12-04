@@ -36,7 +36,8 @@ const settings = {
   opacity: 0.92,
   alwaysOnTop: true,
   corner: 'top-right',
-  messengerSource: 'demo'
+  messengerSource: 'demo',
+  hiddenMessengers: []
 }
 
 const horoscopes = {

@@ -5,10 +5,11 @@ import type {
   Corner,
   MessengerSource,
   NotificationCapabilities,
-  Settings
+  Settings,
+  WebServiceId
 } from '../../../shared/types'
-import { CORNERS, ZODIAC_SIGNS } from '../../../shared/types'
-import { CORNER_LABELS, HOTKEY, ZODIAC_META } from '../../../shared/defaults'
+import { CORNERS, WEB_SERVICES, ZODIAC_SIGNS } from '../../../shared/types'
+import { CORNER_LABELS, HOTKEY, WEB_SERVICE_META, ZODIAC_META } from '../../../shared/defaults'
 import { formatHotkey } from '../utils/format'
 import { WebConnections } from './WebConnections'
 
@@ -103,6 +104,16 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
     .map((line) => line.trim())
     .filter(Boolean).length
   const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
+  const hiddenMessengers = draft.hiddenMessengers ?? []
+
+  const toggleMessenger = (id: WebServiceId): void => {
+    setDraft({
+      ...draft,
+      hiddenMessengers: hiddenMessengers.includes(id)
+        ? hiddenMessengers.filter((value) => value !== id)
+        : [...hiddenMessengers, id]
+    })
+  }
 
   const save = async (): Promise<void> => {
     const parsed = parseFeeds(feedsText)
@@ -305,6 +316,56 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
             <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
               По одному URL на строку, до 8 лент. Загрузка идёт в main-процессе, поэтому CORS не
               мешает.
+            </p>
+          </section>
+
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+                Вкладки мессенджеров
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, hiddenMessengers: [] })}
+                disabled={hiddenMessengers.length === 0}
+                className="text-[8.5px] text-cyan-300/70 transition hover:text-cyan-200 disabled:text-slate-700"
+              >
+                Показать все
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {WEB_SERVICES.map((id) => {
+                const hidden = hiddenMessengers.includes(id)
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => toggleMessenger(id)}
+                    aria-pressed={!hidden}
+                    className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left transition ${
+                      hidden
+                        ? 'border-white/[0.06] bg-white/[0.015] text-slate-600'
+                        : 'border-emerald-300/15 bg-emerald-300/[0.045] text-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`size-1.5 shrink-0 rounded-full ${
+                        hidden ? 'bg-slate-700' : 'bg-emerald-300/80'
+                      }`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[10px]">{WEB_SERVICE_META[id].name}</span>
+                      <span className="block text-[8px] text-slate-600">
+                        {hidden ? 'скрыта' : 'показана'}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+              Скрытые вкладки не отображаются в блоке «Мессенджеры». Сами web-сессии при этом
+              остаются подключёнными.
             </p>
           </section>
 

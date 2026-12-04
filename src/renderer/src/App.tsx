@@ -133,7 +133,11 @@ export default function App(): JSX.Element {
       <Header clock={clock} alwaysOnTop={settings.alwaysOnTop} onOpenSettings={openSettings} />
 
       <main className="widget-scroll relative z-10 min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-1">
-        <MessengerWidget source={settings.messengerSource} onOpenSettings={openSettings} />
+        <MessengerWidget
+          source={settings.messengerSource}
+          hiddenMessengers={settings.hiddenMessengers}
+          onOpenSettings={openSettings}
+        />
         <NewsWidget feeds={settings.rssFeeds} />
         <HoroscopeWidget sign={settings.zodiacSign} onSelectSign={changeZodiacSign} />
       </main>

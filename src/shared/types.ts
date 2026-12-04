@@ -56,6 +56,8 @@ export interface Settings {
   corner: Corner
   /** Where the messenger block gets its data from. */
   messengerSource: MessengerSource
+  /** Messenger tabs hidden from the widget. */
+  hiddenMessengers: WebServiceId[]
 }
 
 export interface NewsItem {

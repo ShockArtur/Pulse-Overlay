@@ -69,7 +69,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
 | Glassmorphism UI | ✅ | Тёмный «стеклянный» фон, градиенты, blur-карточки, анимации; прозрачность всего окна 55–100% через `setOpacity`; при наведении окно становится полностью непрозрачным |
 | Сворачивание/скрытие | ✅ | Глобальный shortcut `Ctrl+Shift+Space`, кнопка в header, пункт трея |
 | Системный трей | ✅ | Показать/скрыть, настройки, сброс позиции, выход; окно также имеет запись в панели задач и кнопку `×` как fallback, если трей скрыт |
-| Мессенджеры | ✅ web-сессии + демо | 4 вкладки (MAX, Telegram, ВКонтакте, WhatsApp), вход в отдельных web-окнах, cookies сохраняются, Notification API перехватывается, unread-бейджи и 3 последних уведомления |
+| Мессенджеры | ✅ web-сессии + демо | 4 вкладки (MAX, Telegram, ВКонтакте, WhatsApp), вход в отдельных web-окнах, cookies сохраняются, Notification API перехватывается, unread-бейджи и 3 последних уведомления. Ненужные вкладки скрываются в настройках, всю полосу можно свернуть кнопкой в header |
 | Режим А (ОС) | 🧩 заготовка | `NotificationSource` seam + capability probe; нативный WinRT-мост не собран (см. ниже) |
 | Режим Б (Matrix/Telegram) | 🧩 заготовка | `Matrix`/`GramJS` seam в `notificationService.ts` + capability probe по env |
 | RSS-новости | ✅ | `rss-parser` в main-процессе (обход CORS), 5 заголовков, кликабельные ссылки, автообновление каждые 15 минут |
@@ -192,11 +192,12 @@ npm run refs          # обновить ./references (git clone → tarball fal
   "opacity": 0.92,
   "alwaysOnTop": true,
   "corner": "top-right",
-  "messengerSource": "demo"
+  "messengerSource": "demo",
+  "hiddenMessengers": []
 }
 ```
 
-Допустимые значения: `opacity` — 0.55…1, `corner` — `top-left | top-right | bottom-left | bottom-right`, `messengerSource` — `demo | web | system | matrix`. Запись атомарная (temp + rename), значения нормализуются в main-процессе.
+Допустимые значения: `opacity` — 0.55…1, `corner` — `top-left | top-right | bottom-left | bottom-right`, `messengerSource` — `demo | web | system | matrix`, `hiddenMessengers` — массив из `max | telegram | vk | whatsapp`. Запись атомарная (temp + rename), значения нормализуются в main-процессе. Свёрнутость полосы вкладок хранится отдельно в `localStorage` (`pulse:messenger-tabs-collapsed`).
 
 ---
 

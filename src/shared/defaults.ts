@@ -71,6 +71,7 @@ export function createDefaultSettings(): Settings {
     opacity: 0.92,
     alwaysOnTop: true,
     corner: 'top-right',
-    messengerSource: 'demo'
+    messengerSource: 'demo',
+    hiddenMessengers: []
   }
 }

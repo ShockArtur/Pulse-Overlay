@@ -3,6 +3,8 @@ import type { CSSProperties, JSX } from 'react'
 import {
   AlertTriangle,
   AtSign,
+  ChevronDown,
+  ChevronUp,
   MessageCircle,
   MessageSquare,
   MessagesSquare,
@@ -12,7 +14,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { MessengerId } from '../services/notificationService'
 import { useMessengerFeed } from '../hooks/useMessengerFeed'
-import type { MessengerSource } from '../../../shared/types'
+import type { MessengerSource, WebServiceId } from '../../../shared/types'
 import { formatRelative, formatTime } from '../utils/format'
 import { SectionHeader } from './SectionHeader'
 
@@ -42,23 +44,86 @@ function SkeletonRow(): JSX.Element {
 
 interface MessengerWidgetProps {
   source: MessengerSource
+  hiddenMessengers?: WebServiceId[]
   onOpenSettings: () => void
 }
 
-export function MessengerWidget({ source, onOpenSettings }: MessengerWidgetProps): JSX.Element {
+const TAB_COLLAPSE_KEY = 'pulse:messenger-tabs-collapsed'
+
+export function MessengerWidget({
+  source,
+  hiddenMessengers = [],
+  onOpenSettings
+}: MessengerWidgetProps): JSX.Element {
   const { snapshot, retry } = useMessengerFeed(source)
   const [active, setActive] = useState<MessengerId>('max')
-  const activeFeed = snapshot.feeds.find((feed) => feed.meta.id === active) ?? snapshot.feeds[0]
+  const [tabsCollapsed, setTabsCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(TAB_COLLAPSE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const visibleFeeds = snapshot.feeds.filter(
+    (feed) => !hiddenMessengers.includes(feed.meta.id as WebServiceId)
+  )
+  const activeFeed = visibleFeeds.find((feed) => feed.meta.id === active) ?? visibleFeeds[0]
+
+  useEffect(() => {
+    if (visibleFeeds.length > 0 && !visibleFeeds.some((feed) => feed.meta.id === active)) {
+      setActive(visibleFeeds[0].meta.id)
+    }
+  }, [active, visibleFeeds])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TAB_COLLAPSE_KEY, tabsCollapsed ? '1' : '0')
+    } catch {
+      // Ignore storage policy errors.
+    }
+  }, [tabsCollapsed])
+
+  if (!activeFeed) {
+    return (
+      <section className="glass-card animate-rise-in px-3 pb-2 pt-2.5">
+        <SectionHeader
+          icon={<MessagesSquare size={14} />}
+          title="Мессенджеры"
+          action={
+            <button
+              type="button"
+              onClick={retry}
+              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
+              title="Переподключить источник"
+              aria-label="Переподключить источник сообщений"
+            >
+              <RefreshCw size={12} className={snapshot.connecting ? 'animate-spin' : ''} />
+            </button>
+          }
+        />
+        <div className="flex min-h-[148px] flex-col items-center justify-center px-4 text-center">
+          <p className="text-[11px] font-medium text-slate-300">Все вкладки скрыты</p>
+          <p className="mt-1 max-w-[260px] text-[9.5px] leading-relaxed text-slate-500">
+            Верните нужные мессенджеры в настройках — сессии и уведомления продолжат работать.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="mt-2 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-2.5 py-1 text-[9px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
+          >
+            Настроить вкладки
+          </button>
+        </div>
+      </section>
+    )
+  }
+
   const isFallback = snapshot.activeSource === 'demo' && snapshot.requestedSource !== 'demo'
   const showSkeleton = snapshot.connecting && activeFeed.messages.length === 0
   const noWebMessages =
     snapshot.activeSource === 'web' &&
     !snapshot.connecting &&
-    snapshot.feeds.every((feed) => feed.messages.length === 0)
-
-  useEffect(() => {
-    if (!snapshot.feeds.some((feed) => feed.meta.id === active)) setActive('max')
-  }, [active, snapshot.feeds])
+    visibleFeeds.every((feed) => feed.messages.length === 0)
 
   return (
     <section className="glass-card animate-rise-in px-3 pb-1.5 pt-2.5">
@@ -66,78 +131,97 @@ export function MessengerWidget({ source, onOpenSettings }: MessengerWidgetProps
         icon={<MessagesSquare size={14} />}
         title="Мессенджеры"
         meta={
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${
-              isFallback || snapshot.warning
-                ? 'border-amber-300/20 bg-amber-300/10 text-amber-200/90'
-                : 'border-emerald-300/15 bg-emerald-300/[0.07] text-emerald-200/80'
-            }`}
-            title={snapshot.warning ?? snapshot.sourceLabel}
-          >
+          <div className="flex min-w-0 items-center gap-1.5">
+            {tabsCollapsed ? (
+              <span className="truncate text-[9px] text-slate-500">{activeFeed.meta.name}</span>
+            ) : null}
             <span
-              className={`size-1 rounded-full ${
-                isFallback || snapshot.warning ? 'bg-amber-300' : 'bg-emerald-300'
+              className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${
+                isFallback || snapshot.warning
+                  ? 'border-amber-300/20 bg-amber-300/10 text-amber-200/90'
+                  : 'border-emerald-300/15 bg-emerald-300/[0.07] text-emerald-200/80'
               }`}
-            />
-            <span className="max-w-[120px] truncate">{snapshot.sourceLabel}</span>
-          </span>
+              title={snapshot.warning ?? snapshot.sourceLabel}
+            >
+              <span
+                className={`size-1 rounded-full ${
+                  isFallback || snapshot.warning ? 'bg-amber-300' : 'bg-emerald-300'
+                }`}
+              />
+              <span className="max-w-[100px] truncate">{snapshot.sourceLabel}</span>
+            </span>
+          </div>
         }
         action={
-          <button
-            type="button"
-            onClick={retry}
-            className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
-            title="Переподключить источник"
-            aria-label="Переподключить источник сообщений"
-          >
-            <RefreshCw size={12} className={snapshot.connecting ? 'animate-spin' : ''} />
-          </button>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => setTabsCollapsed((value) => !value)}
+              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
+              title={tabsCollapsed ? 'Показать вкладки' : 'Скрыть вкладки'}
+              aria-label={tabsCollapsed ? 'Показать вкладки' : 'Скрыть вкладки'}
+              aria-expanded={!tabsCollapsed}
+            >
+              {tabsCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+            </button>
+            <button
+              type="button"
+              onClick={retry}
+              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
+              title="Переподключить источник"
+              aria-label="Переподключить источник сообщений"
+            >
+              <RefreshCw size={12} className={snapshot.connecting ? 'animate-spin' : ''} />
+            </button>
+          </div>
         }
       />
 
-      <div
-        role="tablist"
-        aria-label="Мессенджеры"
-        className="mt-2 flex gap-1 rounded-xl border border-white/[0.06] bg-black/20 p-1"
-      >
-        {snapshot.feeds.map((feed) => {
-          const Icon = ICONS[feed.meta.id]
-          const selected = feed.meta.id === active
-          return (
-            <button
-              key={feed.meta.id}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setActive(feed.meta.id)}
-              className={`group relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1 text-[9px] font-medium transition ${
-                selected ? 'text-white' : 'text-slate-500 hover:text-slate-300'
-              }`}
-              style={
-                selected
-                  ? ({
-                      backgroundColor: feed.meta.surface,
-                      boxShadow: `inset 0 0 0 1px ${feed.meta.accent}25`
-                    } satisfies CSSProperties)
-                  : undefined
-              }
-            >
-              <Icon size={12} style={{ color: selected ? feed.meta.accent : undefined }} />
-              <span className="max-w-full truncate">{feed.meta.short}</span>
-              {feed.unread > 0 ? (
-                <span
-                  className="absolute right-1.5 top-1 min-w-3 rounded-full px-1 text-center text-[8px] font-semibold leading-3 text-slate-900"
-                  style={{ backgroundColor: feed.meta.accent }}
-                >
-                  {feed.unread}
-                </span>
-              ) : null}
-            </button>
-          )
-        })}
-      </div>
+      {!tabsCollapsed ? (
+        <div
+          role="tablist"
+          aria-label="Мессенджеры"
+          className="mt-2 flex gap-1 rounded-xl border border-white/[0.06] bg-black/20 p-1"
+        >
+          {visibleFeeds.map((feed) => {
+            const Icon = ICONS[feed.meta.id]
+            const selected = feed.meta.id === active
+            return (
+              <button
+                key={feed.meta.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActive(feed.meta.id)}
+                className={`group relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1 text-[9px] font-medium transition ${
+                  selected ? 'text-white' : 'text-slate-500 hover:text-slate-300'
+                }`}
+                style={
+                  selected
+                    ? ({
+                        backgroundColor: feed.meta.surface,
+                        boxShadow: `inset 0 0 0 1px ${feed.meta.accent}25`
+                      } satisfies CSSProperties)
+                    : undefined
+                }
+              >
+                <Icon size={12} style={{ color: selected ? feed.meta.accent : undefined }} />
+                <span className="max-w-full truncate">{feed.meta.short}</span>
+                {feed.unread > 0 ? (
+                  <span
+                    className="absolute right-1.5 top-1 min-w-3 rounded-full px-1 text-center text-[8px] font-semibold leading-3 text-slate-900"
+                    style={{ backgroundColor: feed.meta.accent }}
+                  >
+                    {feed.unread}
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
 
-      <div className="mt-0.5 min-h-[148px]">
+      <div className={`${tabsCollapsed ? 'mt-2' : 'mt-0.5'} min-h-[148px]`}>
         {showSkeleton ? (
           <>
             <SkeletonRow />
