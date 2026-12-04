@@ -1,0 +1,147 @@
+import { app, dialog, globalShortcut, Menu } from 'electron'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
+import { dirname, join } from 'node:path'
+import { HOTKEY, HOTKEY_ALT, HOTKEY_QUIT, HOTKEY_QUIT_ALT } from '../shared/defaults'
+import { registerIpcHandlers } from './ipc'
+import { SettingsStore } from './settings'
+import { createAppTray } from './tray'
+import { disposeWebSessions } from './webSessions'
+import {
+  createMainWindow,
+  getMainWindow,
+  setQuitting,
+  showMainWindow,
+  toggleMainWindow
+} from './window'
+
+// When ELECTRON_RUN_AS_NODE=1 is inherited (some CI/agent shells set it),
+// Electron never creates a browser process and `app` is undefined. Fail with
+// an actionable message instead of a cryptic stack trace.
+if (!app || typeof app.setName !== 'function') {
+  console.error(
+    '[startup] Electron запущен в режиме Node (ELECTRON_RUN_AS_NODE). ' +
+      'Удалите ELECTRON_RUN_AS_NODE из окружения или запускайте через `npm run dev` / start.cmd.'
+  )
+  process.exit(1)
+}
+
+app.setName('Pulse Overlay')
+
+// Keep Chromium's profile separate from the legacy directory. A crash can
+// leave that profile with stale locks, after which Electron dies before
+// `app.whenReady()` with 0xC0000005 / 0x80000003.
+//
+// Prefer a portable profile next to the app (writable in this setup). If the
+// app is installed under Program Files, fall back to LocalAppData.
+const legacyUserData = join(app.getPath('appData'), 'Pulse Overlay')
+const localProfileBase =
+  process.platform === 'win32' && process.env.LOCALAPPDATA
+    ? join(process.env.LOCALAPPDATA, 'PulseOverlay')
+    : legacyUserData
+const portableProfile = join(
+  app.isPackaged ? dirname(process.execPath) : process.cwd(),
+  'pulse-profile'
+)
+
+function canWriteDirectory(directory: string): boolean {
+  try {
+    mkdirSync(directory, { recursive: true })
+    const probe = join(directory, `.write-${process.pid}`)
+    writeFileSync(probe, 'ok', 'utf8')
+    unlinkSync(probe)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const isolatedUserData = canWriteDirectory(portableProfile)
+  ? portableProfile
+  : join(localProfileBase, 'profile-v1')
+const legacySettings = join(legacyUserData, 'settings.json')
+const isolatedSettings = join(isolatedUserData, 'settings.json')
+try {
+  mkdirSync(isolatedUserData, { recursive: true })
+  if (existsSync(legacySettings) && !existsSync(isolatedSettings)) {
+    copyFileSync(legacySettings, isolatedSettings)
+  }
+} catch (error) {
+  console.warn('[startup] Не удалось подготовить изолированный профиль:', error)
+}
+app.setPath('userData', isolatedUserData)
+app.setPath('crashDumps', join(isolatedUserData, 'Crashpad'))
+console.log('[startup] profile:', isolatedUserData)
+
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
+
+function quitApplication(): void {
+  setQuitting(true)
+  app.quit()
+}
+
+async function bootstrap(): Promise<void> {
+  if (process.platform === 'win32') {
+    app.setAppUserModelId('com.myoverlaywidget.pulse')
+  }
+  if (process.platform === 'darwin') app.dock?.hide()
+
+  Menu.setApplicationMenu(null)
+
+  const store = new SettingsStore()
+  const settings = await store.load()
+  const window = createMainWindow(settings)
+
+  registerIpcHandlers(store)
+  createAppTray(window, store, quitApplication)
+
+  const registerShortcut = (accelerator: string, handler: () => void): void => {
+    if (!globalShortcut.register(accelerator, handler)) {
+      console.warn(`[shortcut] Не удалось зарегистрировать ${accelerator}. Возможно, комбинация занята.`)
+    }
+  }
+  registerShortcut(HOTKEY, () => toggleMainWindow())
+  registerShortcut(HOTKEY_ALT, () => toggleMainWindow())
+  registerShortcut(HOTKEY_QUIT, () => quitApplication())
+  registerShortcut(HOTKEY_QUIT_ALT, () => quitApplication())
+
+  app.on('second-instance', () => showMainWindow())
+  app.on('activate', () => showMainWindow())
+}
+
+if (!hasSingleInstanceLock) {
+  app.quit()
+} else {
+  app.whenReady().then(bootstrap).catch((error: unknown) => {
+    console.error('[startup] Fatal error:', error)
+    dialog.showErrorBox(
+      'Pulse Overlay не запустился',
+      error instanceof Error ? error.message : String(error)
+    )
+    app.quit()
+  })
+
+  app.on('before-quit', () => {
+    setQuitting(true)
+    disposeWebSessions()
+  })
+
+  app.on('will-quit', () => {
+    globalShortcut.unregisterAll()
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('will-attach-webview', (event) => event.preventDefault())
+  })
+}
+
+export { getMainWindow }

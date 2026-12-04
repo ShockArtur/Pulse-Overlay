@@ -1,0 +1,48 @@
+appId: com.myoverlaywidget.pulse
+productName: Pulse Overlay
+copyright: Copyright © 2026 MyOverlayWidget
+directories:
+  buildResources: build
+# No native Node modules in this project; skipping rebuild keeps packaging
+# deterministic and works in restricted CI environments.
+npmRebuild: false
+# Use the locally installed Electron distribution (also avoids a second download
+# and works offline / in sandboxed CI).
+electronDist: node_modules/electron/dist
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+extraResources:
+  - from: resources
+    to: .
+extraFiles:
+  - from: launchers/Pulse Overlay.cmd
+    to: Pulse Overlay.cmd
+  - from: launchers/README.txt
+    to: README.txt
+asar: true
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: ${productName}-${version}-setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Pulse Overlay
+mac:
+  target:
+    - dmg
+  category: public.app-category.productivity
+  icon: build/icon.png
+linux:
+  target:
+    - AppImage
+  category: Utility
+  icon: build/icon.png

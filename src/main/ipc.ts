@@ -1,0 +1,121 @@
+import { app, ipcMain } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
+import { CORNERS, WEB_SERVICES, ZODIAC_SIGNS } from '../shared/types'
+import type { Corner, WebServiceId, ZodiacSign } from '../shared/types'
+import { HOTKEY } from '../shared/defaults'
+import { fetchHoroscope } from './horoscope'
+import { getNotificationCapabilities } from './integrations'
+import { fetchNews } from './news'
+import type { SettingsStore } from './settings'
+import { normalizeFeedList } from './settings'
+import {
+  applyWindowSettings,
+  getMainWindow,
+  openExternalSafely,
+  resetWindowPosition,
+  setWindowHover
+} from './window'
+import {
+  getWebSessionStates,
+  logoutWebSession,
+  openWebSession,
+  registerWebSessionNotifications
+} from './webSessions'
+
+function assertTrustedSender(event: IpcMainInvokeEvent): void {
+  const url = event.senderFrame?.url ?? ''
+  const trusted =
+    url.startsWith('file://') ||
+    /^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(url)
+  if (!trusted) throw new Error('IPC-запрос отклонён: недоверенный источник')
+}
+
+type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
+
+export function registerIpcHandlers(store: SettingsStore): void {
+  registerWebSessionNotifications()
+
+  const handle = (channel: string, handler: Handler): void => {
+    ipcMain.handle(channel, async (event, ...args) => {
+      assertTrustedSender(event)
+      return handler(event, ...args)
+    })
+  }
+
+  handle('settings:get', () => store.get())
+
+  handle('settings:save', async (_event, rawPatch) => {
+    const before = store.get()
+    const next = await store.save(rawPatch)
+    applyWindowSettings(next, before.corner !== next.corner)
+    return next
+  })
+
+  handle('settings:reset', async () => {
+    const next = await store.reset()
+    applyWindowSettings(next, true)
+    return next
+  })
+
+  handle('news:fetch', async (_event, rawFeeds) => {
+    const feeds = normalizeFeedList(rawFeeds, store.get().rssFeeds)
+    return fetchNews(feeds)
+  })
+
+  handle('horoscope:fetch', async (_event, rawSign) => {
+    if (typeof rawSign !== 'string' || !ZODIAC_SIGNS.includes(rawSign as ZodiacSign)) {
+      throw new Error('Некорректный знак зодиака')
+    }
+    return fetchHoroscope(rawSign as ZodiacSign)
+  })
+
+  handle('integrations:capabilities', () => getNotificationCapabilities())
+
+  handle('web-sessions:list', () => getWebSessionStates())
+
+  handle('web-sessions:open', async (_event, rawService) => {
+    if (typeof rawService !== 'string' || !WEB_SERVICES.includes(rawService as WebServiceId)) {
+      throw new Error('Неизвестный мессенджер')
+    }
+    await openWebSession(rawService as WebServiceId)
+  })
+
+  handle('web-sessions:logout', async (_event, rawService) => {
+    if (typeof rawService !== 'string' || !WEB_SERVICES.includes(rawService as WebServiceId)) {
+      throw new Error('Неизвестный мессенджер')
+    }
+    await logoutWebSession(rawService as WebServiceId)
+  })
+
+  handle('window:hide', () => {
+    getMainWindow()?.hide()
+  })
+
+  handle('window:reset-position', (_event, rawCorner) => {
+    if (typeof rawCorner !== 'string' || !CORNERS.includes(rawCorner as Corner)) {
+      throw new Error('Некорректное положение окна')
+    }
+    resetWindowPosition(rawCorner as Corner)
+  })
+
+  handle('window:set-hover-opacity', (_event, rawHovered) => {
+    if (typeof rawHovered !== 'boolean') throw new Error('Некорректное состояние hover')
+    setWindowHover(rawHovered)
+  })
+
+  handle('app:open-external', async (_event, rawUrl) => {
+    if (typeof rawUrl !== 'string') throw new Error('Некорректная ссылка')
+    await openExternalSafely(rawUrl)
+  })
+
+  handle('app:quit', () => {
+    app.quit()
+  })
+
+  handle('app:get-info', () => ({
+    version: app.getVersion(),
+    platform: process.platform,
+    hotkey: HOTKEY,
+    userDataPath: app.getPath('userData')
+  }))
+}

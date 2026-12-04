@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+/**
+ * Builds a self-contained docs/preview.html from the production renderer.
+ * It injects a mock preload bridge, so the UI can be opened in any browser
+ * without Electron. This is a visual demo only: no always-on-top, no OS
+ * notifications, no real RSS. The messaging badge still says "Демо-данные".
+ */
+import { readFile, writeFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+
+const rendererDir = resolve('out/renderer')
+const sourceHtml = await readFile(resolve(rendererDir, 'index.html'), 'utf8')
+
+const scriptMatch = sourceHtml.match(/<script[^>]*src="([^"]+)"[^>]*><\/script>/)
+const styleMatch = sourceHtml.match(/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/)
+if (!scriptMatch || !styleMatch) {
+  throw new Error('Не найдены renderer script/style. Сначала выполните: npm run build')
+}
+
+const [js, css] = await Promise.all([
+  readFile(resolve(rendererDir, scriptMatch[1].replace(/^\.\//, '')), 'utf8'),
+  readFile(resolve(rendererDir, styleMatch[1].replace(/^\.\//, '')), 'utf8')
+])
+
+const now = new Date()
+const iso = (minutesAgo) => new Date(now.getTime() - minutesAgo * 60_000).toISOString()
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+
+const settings = {
+  rssFeeds: [
+    'https://habr.com/ru/rss/news/?fl=ru',
+    'https://www.kommersant.ru/RSS/news.xml',
+    'https://www.theguardian.com/world/rss'
+  ],
+  zodiacSign: 'leo',
+  opacity: 0.92,
+  alwaysOnTop: true,
+  corner: 'top-right',
+  messengerSource: 'demo'
+}
+
+const horoscopes = {
+  aries: 'Овны, вам виртуозно удастся решить какой-то сложный организационный вопрос. Не откладывайте его на завтра — сейчас звёзды на вашей стороне.',
+  taurus: 'Тельцы, день подходит для спокойных и практичных дел. Не спешите с выводами и уделите внимание деталям — они окажутся важнее, чем кажется.',
+  gemini: 'Близнецы, вы отлично проведёте время, даже находясь на работе. Разговоры и новые знакомства принесут неожиданную пользу.',
+  cancer: 'Раки, внимательно изучите все детали, прежде чем подписывать какие-то документы. Вечером стоит найти время для близких.',
+  leo: 'Львы, обстоятельства позволят устроить свободный от дел день. Используйте паузу, чтобы восстановить силы и заняться тем, что давно ждало.',
+  virgo: 'Девы, ваши деловые союзы сегодня сложатся особенно хорошо. Одна найденная ошибка сэкономит вам несколько часов.',
+  libra: 'Весы, с людьми, с которыми вы только общались в социальных сетях, пора уже встретиться лично. Не откладывайте разговор.',
+  scorpio: 'Скорпионы, интуиция подскажет, где скрыт настоящий мотив. Не спешите делиться планами — сначала проверьте факты.',
+  sagittarius: 'Стрельцы, если рядом есть человек, чьим советам вы доверяете, то не отказывайтесь от его помощи. Сегодня она особенно кстати.',
+  capricorn: 'Козероги, практичные шаги дадут ощутимый результат. Не берите дополнительную нагрузку без ясной выгоды и оставьте время на отдых.',
+  aquarius: 'Водолеи, нестандартная идея может найти поддержку. Объясните её простыми словами — сегодня важнее союзники, чем споры.',
+  pisces: 'Рыбы, ваша способность радоваться мелочам поможет справиться с любыми задачами. Несколько минут тишины будут ценнее совета.'
+}
+
+const mock = `
+let previewSettings = ${JSON.stringify(settings)};
+const previewHoroscopes = ${JSON.stringify(horoscopes)};
+window.widgetApi = {
+  settings: {
+    get: async () => previewSettings,
+    save: async (patch) => { previewSettings = { ...previewSettings, ...patch }; return previewSettings; },
+    reset: async () => previewSettings
+  },
+  news: {
+    fetch: async () => ({
+      items: [
+        { id: '1', title: 'На ноутбуках Nvidia RTX Spark можно запускать Ubuntu Linux в «нативном» режиме', link: 'https://habr.com/ru/', source: 'Хабр', publishedAt: '${iso(6)}' },
+        { id: '2', title: 'Песков: Белоруссия проконсультируется с РФ при обсуждении транзита зерна', link: 'https://www.kommersant.ru/', source: 'Коммерсантъ', publishedAt: '${iso(18)}' },
+        { id: '3', title: 'Минцифры уточнило правила отключения доменов за нарушения', link: 'https://habr.com/ru/', source: 'Хабр', publishedAt: '${iso(34)}' },
+        { id: '4', title: 'Премьер Пакистана выразил надежду на восстановление авиасообщения с Россией', link: 'https://www.kommersant.ru/', source: 'Коммерсантъ', publishedAt: '${iso(51)}' },
+        { id: '5', title: 'World leaders gather for climate talks as emissions gap widens', link: 'https://www.theguardian.com/', source: 'The Guardian', publishedAt: '${iso(76)}' }
+      ],
+      errors: [],
+      fetchedAt: '${now.toISOString()}'
+    })
+  },
+  horoscope: {
+    fetch: async (sign) => {
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      return {
+        sign,
+        date: '${today}',
+        text: previewHoroscopes[sign],
+        source: 'remote',
+        provider: 'europaplus',
+        fetchedAt: new Date().toISOString()
+      };
+    }
+  },
+  integrations: {
+    getNotificationCapabilities: async () => ({
+      platform: 'browser',
+      system: { available: false, configured: false, reason: 'В browser-превью системные уведомления недоступны.' },
+      matrix: { available: false, configured: false, reason: 'В browser-превью Matrix не подключён.' },
+      telegram: { available: false, configured: false, reason: 'В browser-превью Telegram не подключён.' }
+    })
+  },
+  webSessions: {
+    list: async () => [
+      { id: 'max', name: 'MAX', url: 'https://web.max.ru/', opened: false, unread: 0, messages: [], lastNotificationAt: null },
+      { id: 'telegram', name: 'Telegram', url: 'https://web.telegram.org/k/', opened: false, unread: 0, messages: [], lastNotificationAt: null },
+      { id: 'vk', name: 'ВКонтакте', url: 'https://vk.com/im', opened: false, unread: 0, messages: [], lastNotificationAt: null },
+      { id: 'whatsapp', name: 'WhatsApp', url: 'https://web.whatsapp.com/', opened: false, unread: 0, messages: [], lastNotificationAt: null }
+    ],
+    open: async () => {},
+    logout: async () => {},
+    onUpdate: () => () => {}
+  },
+  window: { hide: async () => {}, resetPosition: async () => {} },
+  app: { openExternal: async (url) => { window.open(url, '_blank', 'noopener'); }, getInfo: async () => ({ version: '0.1.0-preview', platform: 'browser', hotkey: 'CommandOrControl+Shift+Space', userDataPath: '' }) },
+  events: { onOpenSettings: () => () => {} }
+};
+`
+
+const encodedBundle = Buffer.from(js, 'utf8').toString('base64')
+const loader = `<script>(function(){
+  const start = () => {
+    const bytes = Uint8Array.from(atob(${JSON.stringify(encodedBundle)}), (char) => char.charCodeAt(0));
+    const code = new TextDecoder().decode(bytes);
+    const blob = new Blob([code], { type: 'text/javascript' });
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = URL.createObjectURL(blob);
+    document.head.appendChild(script);
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else {
+    start();
+  }
+})();</script>`
+
+const inlined = sourceHtml
+  .replace(styleMatch[0], `<style>${css}</style>`)
+  .replace(scriptMatch[0], `<script>${mock}</script>${loader}`)
+  .replace(
+    "script-src 'self' 'unsafe-inline'",
+    "script-src 'self' 'unsafe-inline' blob:"
+  )
+  .replace(
+    '</head>',
+    `<style>
+      html { background: #05070c; }
+      body {
+        width: min(380px, 100vw) !important;
+        height: min(750px, 100vh) !important;
+        margin: 0 auto !important;
+        background: radial-gradient(120% 100% at 10% 0%, #1b2a44 0%, #0b111e 48%, #05070c 100%) !important;
+      }
+      #root { width: 100%; height: 100%; }
+    </style></head>`
+  )
+  .replace('<title>Pulse Overlay</title>', '<title>Pulse Overlay — browser preview</title>')
+
+await writeFile(resolve('docs/preview.html'), inlined, 'utf8')
+console.log('docs/preview.html written')

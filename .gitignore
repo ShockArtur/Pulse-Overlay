@@ -1,0 +1,37 @@
+# --- dependencies / build output ---
+node_modules/
+out/
+dist/
+release/
+.tmp/
+.preview/
+.scratch/
+.npm-cache/
+.electron-cache/
+
+# --- local reference checkouts (large, fetched by scripts/fetch-references.mjs) ---
+references/
+
+# --- local configuration / secrets ---
+.env
+.env.*
+!.env.example
+*.local
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# --- test / coverage ---
+coverage/
+playwright-report/
+test-results/
+pulse-profile/

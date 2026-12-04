@@ -1,0 +1,149 @@
+export const ZODIAC_SIGNS = [
+  'aries',
+  'taurus',
+  'gemini',
+  'cancer',
+  'leo',
+  'virgo',
+  'libra',
+  'scorpio',
+  'sagittarius',
+  'capricorn',
+  'aquarius',
+  'pisces'
+] as const
+
+export type ZodiacSign = (typeof ZODIAC_SIGNS)[number]
+
+export const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
+
+export type Corner = (typeof CORNERS)[number]
+
+export const MESSENGER_SOURCES = ['demo', 'web', 'system', 'matrix'] as const
+
+export type MessengerSource = (typeof MESSENGER_SOURCES)[number]
+
+export const WEB_SERVICES = ['max', 'telegram', 'vk', 'whatsapp'] as const
+
+export type WebServiceId = (typeof WEB_SERVICES)[number]
+
+export interface WebMessage {
+  id: string
+  title: string
+  body: string
+  receivedAt: string
+}
+
+export interface WebSessionState {
+  id: WebServiceId
+  name: string
+  url: string
+  /** A login/monitor window exists (it may be hidden after login). */
+  opened: boolean
+  unread: number
+  messages: WebMessage[]
+  lastNotificationAt: string | null
+}
+
+export interface Settings {
+  /** HTTP(S) RSS/Atom feeds, one URL per entry. */
+  rssFeeds: string[]
+  zodiacSign: ZodiacSign
+  /** Whole-window opacity, 0.55..1. */
+  opacity: number
+  alwaysOnTop: boolean
+  /** Corner used on first launch and by “reset position”. */
+  corner: Corner
+  /** Where the messenger block gets its data from. */
+  messengerSource: MessengerSource
+}
+
+export interface NewsItem {
+  id: string
+  title: string
+  link: string
+  source: string
+  publishedAt: string
+}
+
+export interface NewsFeedError {
+  feed: string
+  message: string
+}
+
+export interface NewsFetchResult {
+  items: NewsItem[]
+  errors: NewsFeedError[]
+  fetchedAt: string
+}
+
+export interface HoroscopeResult {
+  sign: ZodiacSign
+  date: string
+  text: string
+  source: 'remote' | 'fallback'
+  provider: 'europaplus' | 'freehoroscopeapi' | 'horoscope-app' | 'fallback'
+  fetchedAt: string
+}
+
+export interface IntegrationStatus {
+  available: boolean
+  configured: boolean
+  reason: string
+}
+
+export interface NotificationCapabilities {
+  platform: string
+  system: IntegrationStatus
+  matrix: IntegrationStatus
+  telegram: IntegrationStatus
+}
+
+export interface AppInfo {
+  version: string
+  platform: string
+  hotkey: string
+  userDataPath: string
+}
+
+/**
+ * Typed bridge exposed by the preload script as `window.widgetApi`.
+ * The renderer never gets direct access to Node or Electron.
+ */
+export interface WidgetApi {
+  settings: {
+    get: () => Promise<Settings>
+    save: (patch: Partial<Settings>) => Promise<Settings>
+    reset: () => Promise<Settings>
+  }
+  news: {
+    fetch: (feeds: string[]) => Promise<NewsFetchResult>
+  }
+  horoscope: {
+    fetch: (sign: ZodiacSign) => Promise<HoroscopeResult>
+  }
+  window: {
+    hide: () => Promise<void>
+    resetPosition: (corner: Corner) => Promise<void>
+    /** While hovering, the widget becomes fully opaque; false restores settings.opacity. */
+    setHoverOpacity: (hovered: boolean) => Promise<void>
+  }
+  integrations: {
+    getNotificationCapabilities: () => Promise<NotificationCapabilities>
+  }
+  webSessions: {
+    list: () => Promise<WebSessionState[]>
+    open: (service: WebServiceId) => Promise<void>
+    logout: (service: WebServiceId) => Promise<void>
+    onUpdate: (callback: (sessions: WebSessionState[]) => void) => () => void
+  }
+  app: {
+    getInfo: () => Promise<AppInfo>
+    openExternal: (url: string) => Promise<void>
+    quit: () => Promise<void>
+  }
+  events: {
+    /** Fired when “Настройки” is chosen from the tray menu. Returns an unsubscribe function. */
+    onOpenSettings: (callback: () => void) => () => void
+  }
+}

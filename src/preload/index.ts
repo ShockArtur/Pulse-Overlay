@@ -1,0 +1,49 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { WidgetApi } from '../shared/types'
+
+const api: WidgetApi = {
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    save: (patch) => ipcRenderer.invoke('settings:save', patch),
+    reset: () => ipcRenderer.invoke('settings:reset')
+  },
+  news: {
+    fetch: (feeds) => ipcRenderer.invoke('news:fetch', feeds)
+  },
+  horoscope: {
+    fetch: (sign) => ipcRenderer.invoke('horoscope:fetch', sign)
+  },
+  window: {
+    hide: () => ipcRenderer.invoke('window:hide'),
+    resetPosition: (corner) => ipcRenderer.invoke('window:reset-position', corner),
+    setHoverOpacity: (hovered) => ipcRenderer.invoke('window:set-hover-opacity', hovered)
+  },
+  integrations: {
+    getNotificationCapabilities: () => ipcRenderer.invoke('integrations:capabilities')
+  },
+  webSessions: {
+    list: () => ipcRenderer.invoke('web-sessions:list'),
+    open: (service) => ipcRenderer.invoke('web-sessions:open', service),
+    logout: (service) => ipcRenderer.invoke('web-sessions:logout', service),
+    onUpdate: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, sessions: Parameters<typeof callback>[0]) =>
+        callback(sessions)
+      ipcRenderer.on('web-sessions:update', listener)
+      return () => ipcRenderer.removeListener('web-sessions:update', listener)
+    }
+  },
+  app: {
+    getInfo: () => ipcRenderer.invoke('app:get-info'),
+    openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
+    quit: () => ipcRenderer.invoke('app:quit')
+  },
+  events: {
+    onOpenSettings: (callback) => {
+      const listener = (): void => callback()
+      ipcRenderer.on('ui:open-settings', listener)
+      return () => ipcRenderer.removeListener('ui:open-settings', listener)
+    }
+  }
+}
+
+contextBridge.exposeInMainWorld('widgetApi', api)

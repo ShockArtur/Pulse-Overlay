@@ -1,0 +1,77 @@
+import type { JSX } from 'react'
+import { Activity, Minus, Pin, Settings2, X } from 'lucide-react'
+
+interface HeaderProps {
+  clock: string
+  alwaysOnTop: boolean
+  onOpenSettings: () => void
+}
+
+export function Header({ clock, alwaysOnTop, onOpenSettings }: HeaderProps): JSX.Element {
+  const hideWindow = (): void => {
+    void window.widgetApi.window.hide()
+  }
+  const quitApplication = (): void => {
+    void window.widgetApi.app.quit()
+  }
+
+  return (
+    <header
+      data-tauri-drag-region
+      className="drag-region relative z-20 flex h-14 shrink-0 items-center justify-between border-b border-white/[0.075] px-4"
+    >
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div className="relative flex size-9 shrink-0 items-center justify-center rounded-xl border border-cyan-300/25 bg-gradient-to-br from-cyan-400/25 to-violet-500/20 shadow-[0_0_24px_rgba(34,211,238,0.12)]">
+          <Activity size={17} className="text-cyan-200" strokeWidth={2.2} />
+          <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]" />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-1.5">
+            <h1 className="text-[15px] font-semibold tracking-[-0.02em] text-white">Pulse</h1>
+            <span className="rounded border border-white/10 px-1 py-px text-[8px] font-medium uppercase tracking-[0.14em] text-slate-400">
+              desk
+            </span>
+          </div>
+          <p className="truncate text-[10px] text-slate-500">messages · news · horoscope</p>
+        </div>
+      </div>
+
+      <div className="no-drag flex items-center gap-1">
+        <span className="mr-1 font-mono text-[11px] tabular-nums text-slate-400">{clock}</span>
+        <div
+          className="flex size-7 items-center justify-center rounded-lg text-cyan-300/80"
+          title={alwaysOnTop ? 'Поверх всех окон' : 'Поверх окон отключено'}
+        >
+          <Pin size={13} className={alwaysOnTop ? 'fill-cyan-300/20' : 'opacity-40'} />
+        </div>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-slate-100 active:scale-95"
+          title="Настройки"
+          aria-label="Открыть настройки"
+        >
+          <Settings2 size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={hideWindow}
+          className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-slate-100 active:scale-95"
+          title="Скрыть виджет"
+          aria-label="Скрыть виджет"
+        >
+          <Minus size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={quitApplication}
+          className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-400/10 hover:text-rose-200 active:scale-95"
+          title="Выйти полностью"
+          aria-label="Выйти из приложения"
+        >
+          <X size={15} />
+        </button>
+      </div>
+    </header>
+  )
+}

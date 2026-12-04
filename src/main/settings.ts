@@ -1,0 +1,111 @@
+import { app } from 'electron'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { CORNERS, MESSENGER_SOURCES, ZODIAC_SIGNS } from '../shared/types'
+import type { Corner, MessengerSource, Settings, ZodiacSign } from '../shared/types'
+import { createDefaultSettings } from '../shared/defaults'
+
+const MAX_FEEDS = 8
+const MAX_FEED_LENGTH = 2048
+
+export function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'https:' || url.protocol === 'http:') && value.length <= MAX_FEED_LENGTH
+  } catch {
+    return false
+  }
+}
+
+export function normalizeFeedList(input: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(input)) return [...fallback]
+  const unique = new Set<string>()
+  for (const value of input) {
+    if (typeof value !== 'string') continue
+    const url = value.trim()
+    if (!isHttpUrl(url)) continue
+    unique.add(url)
+    if (unique.size >= MAX_FEEDS) break
+  }
+  return unique.size > 0 ? [...unique] : [...fallback]
+}
+
+function isOneOf<T extends readonly string[]>(values: T, value: unknown): value is T[number] {
+  return typeof value === 'string' && (values as readonly string[]).includes(value)
+}
+
+export function normalizeSettings(input: unknown, base: Settings): Settings {
+  const candidate = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
+  const rawOpacity = typeof candidate.opacity === 'number' ? candidate.opacity : base.opacity
+  const opacity = Math.min(1, Math.max(0.55, Number.isFinite(rawOpacity) ? rawOpacity : base.opacity))
+
+  return {
+    rssFeeds: normalizeFeedList(candidate.rssFeeds, base.rssFeeds),
+    zodiacSign: isOneOf(ZODIAC_SIGNS, candidate.zodiacSign)
+      ? (candidate.zodiacSign as ZodiacSign)
+      : base.zodiacSign,
+    opacity: Math.round(opacity * 100) / 100,
+    alwaysOnTop:
+      typeof candidate.alwaysOnTop === 'boolean' ? candidate.alwaysOnTop : base.alwaysOnTop,
+    corner: isOneOf(CORNERS, candidate.corner) ? (candidate.corner as Corner) : base.corner,
+    messengerSource: isOneOf(MESSENGER_SOURCES, candidate.messengerSource)
+      ? (candidate.messengerSource as MessengerSource)
+      : base.messengerSource
+  }
+}
+
+export class SettingsStore {
+  private readonly filePath: string
+  private settings: Settings = createDefaultSettings()
+
+  constructor() {
+    this.filePath = join(app.getPath('userData'), 'settings.json')
+  }
+
+  getPath(): string {
+    return this.filePath
+  }
+
+  get(): Settings {
+    return structuredClone(this.settings)
+  }
+
+  async load(): Promise<Settings> {
+    try {
+      const raw = await readFile(this.filePath, 'utf8')
+      this.settings = normalizeSettings(JSON.parse(raw), createDefaultSettings())
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT') {
+        console.warn('[settings] Не удалось прочитать settings.json, использую значения по умолчанию:', error)
+      }
+    }
+    return this.get()
+  }
+
+  async save(patch: unknown): Promise<Settings> {
+    const next = normalizeSettings(patch, this.settings)
+    await this.write(next)
+    this.settings = next
+    return this.get()
+  }
+
+  async reset(): Promise<Settings> {
+    const next = createDefaultSettings()
+    await this.write(next)
+    this.settings = next
+    return this.get()
+  }
+
+  private async write(settings: Settings): Promise<void> {
+    await mkdir(dirname(this.filePath), { recursive: true })
+    const temporaryPath = `${this.filePath}.${process.pid}.tmp`
+    await writeFile(temporaryPath, `${JSON.stringify(settings, null, 2)}\n`, 'utf8')
+    try {
+      await rename(temporaryPath, this.filePath)
+    } catch {
+      await rm(this.filePath, { force: true })
+      await rename(temporaryPath, this.filePath)
+    }
+  }
+}

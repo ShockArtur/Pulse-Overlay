@@ -1,0 +1,422 @@
+import { useEffect, useState } from 'react'
+import type { CSSProperties, JSX } from 'react'
+import { Check, RotateCcw, X } from 'lucide-react'
+import type {
+  Corner,
+  MessengerSource,
+  NotificationCapabilities,
+  Settings
+} from '../../../shared/types'
+import { CORNERS, ZODIAC_SIGNS } from '../../../shared/types'
+import { CORNER_LABELS, HOTKEY, ZODIAC_META } from '../../../shared/defaults'
+import { formatHotkey } from '../utils/format'
+import { WebConnections } from './WebConnections'
+
+interface SettingsModalProps {
+  settings: Settings
+  onClose: () => void
+  onSaved: (settings: Settings) => void
+}
+
+const SOURCE_OPTIONS: Array<{ value: MessengerSource; title: string; hint: string }> = [
+  { value: 'demo', title: 'Демо-данные', hint: 'Мок-сообщения, работают сразу' },
+  { value: 'web', title: 'Web-сессии', hint: 'MAX, Telegram, VK, WhatsApp — вход в окне' },
+  { value: 'system', title: 'Уведомления ОС', hint: 'Windows Notification Listener' },
+  { value: 'matrix', title: 'Matrix / mautrix', hint: 'Единый API мостов или GramJS' }
+]
+
+function parseFeeds(value: string): { feeds: string[]; error: string | null } {
+  const candidates = value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const feeds: string[] = []
+  const invalid: string[] = []
+
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate)
+      if ((url.protocol !== 'https:' && url.protocol !== 'http:') || candidate.length > 2048) {
+        invalid.push(candidate)
+      } else if (!feeds.includes(candidate)) {
+        feeds.push(candidate)
+      }
+    } catch {
+      invalid.push(candidate)
+    }
+  }
+
+  if (invalid.length > 0) return { feeds, error: `Некорректный URL: ${invalid[0]}` }
+  if (feeds.length === 0) return { feeds, error: 'Добавьте хотя бы одну RSS-ленту' }
+  if (feeds.length > 8) return { feeds, error: 'Можно использовать не более 8 лент' }
+  return { feeds, error: null }
+}
+
+function integrationLabel(
+  value: NotificationCapabilities['system'] | undefined
+): { text: string; className: string } {
+  if (!value) return { text: 'проверка…', className: 'text-slate-500' }
+  if (value.available) return { text: 'готов', className: 'text-emerald-300' }
+  if (value.configured) return { text: 'настроен, не подключён', className: 'text-amber-300' }
+  return { text: 'не настроен', className: 'text-slate-500' }
+}
+
+export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps): JSX.Element {
+  const [draft, setDraft] = useState<Settings>(settings)
+  const [feedsText, setFeedsText] = useState(settings.rssFeeds.join('\n'))
+  const [capabilities, setCapabilities] = useState<NotificationCapabilities | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    window.widgetApi.integrations
+      .getNotificationCapabilities()
+      .then((value) => {
+        if (alive) setCapabilities(value)
+      })
+      .catch(() => {
+        if (alive) setCapabilities(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !saving) onClose()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClose, saving])
+
+  const selectedCapability =
+    draft.messengerSource === 'system'
+      ? capabilities?.system
+      : draft.messengerSource === 'matrix'
+        ? capabilities?.matrix
+        : undefined
+  const selectedStatus = integrationLabel(selectedCapability)
+  const feedCount = feedsText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean).length
+  const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
+
+  const save = async (): Promise<void> => {
+    const parsed = parseFeeds(feedsText)
+    if (parsed.error) {
+      setError(parsed.error)
+      return
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      const saved = await window.widgetApi.settings.save({ ...draft, rssFeeds: parsed.feeds })
+      setSaving(false)
+      onSaved(saved)
+      onClose()
+    } catch (saveError) {
+      setSaving(false)
+      setError(saveError instanceof Error ? saveError.message : 'Не удалось сохранить настройки')
+    }
+  }
+
+  const reset = async (): Promise<void> => {
+    if (!window.confirm('Сбросить все настройки? RSS-ленты и знак зодиака вернутся к значениям по умолчанию.')) {
+      return
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      const next = await window.widgetApi.settings.reset()
+      setSaving(false)
+      onSaved(next)
+      onClose()
+    } catch (resetError) {
+      setSaving(false)
+      setError(resetError instanceof Error ? resetError.message : 'Не удалось сбросить настройки')
+    }
+  }
+
+  return (
+    <div
+      className="animate-fade-in absolute inset-0 z-[90] flex items-center justify-center bg-[#04070d]/70 p-2.5 backdrop-blur-[6px]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onClose()
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        className="settings-panel animate-rise-in flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.65)]"
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-3">
+          <div>
+            <h2 id="settings-title" className="text-[14px] font-semibold text-white">
+              Настройки
+            </h2>
+            <p className="mt-0.5 text-[9.5px] text-slate-500">
+              Сохраняются локально в settings.json
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-40"
+            aria-label="Закрыть настройки"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="widget-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
+          <section>
+            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+              Гороскоп
+            </h3>
+            <label className="block text-[10px] text-slate-400" htmlFor="zodiac-select">
+              Знак зодиака
+            </label>
+            <div className="relative mt-1.5">
+              <select
+                id="zodiac-select"
+                value={draft.zodiacSign}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    zodiacSign: event.target.value as Settings['zodiacSign']
+                  })
+                }
+                className="w-full appearance-none rounded-xl border border-white/10 bg-black/25 py-2 pl-3 pr-9 text-[11.5px] text-slate-200 outline-none transition focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
+              >
+                {ZODIAC_SIGNS.map((sign) => (
+                  <option key={sign} value={sign}>
+                    {ZODIAC_META[sign].label} · {ZODIAC_META[sign].dates}
+                  </option>
+                ))}
+              </select>
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[9px] text-slate-500">
+                ▾
+              </span>
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+              Внешний вид и позиция
+            </h3>
+            <div className="glass-inset rounded-xl px-3 py-2.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="opacity-range" className="text-[10px] text-slate-400">
+                  Прозрачность окна
+                </label>
+                <span className="font-mono text-[10px] tabular-nums text-cyan-200/80">
+                  {Math.round(draft.opacity * 100)}%
+                </span>
+              </div>
+              <input
+                id="opacity-range"
+                type="range"
+                min={55}
+                max={100}
+                step={1}
+                value={Math.round(draft.opacity * 100)}
+                onChange={(event) =>
+                  setDraft({ ...draft, opacity: Number(event.target.value) / 100 })
+                }
+                className="mt-2.5 w-full"
+                style={{ '--range-progress': opacityProgress } as CSSProperties}
+              />
+              <p className="mt-2 text-[8.5px] leading-snug text-slate-600">
+                Применяется ко всему окну. 100% — полностью непрозрачный виджет.
+              </p>
+            </div>
+
+            <div className="mt-2 flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2.5">
+              <div>
+                <p className="text-[10.5px] text-slate-300">Поверх всех окон</p>
+                <p className="mt-0.5 text-[8.5px] text-slate-600">alwaysOnTop / screen-saver</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={draft.alwaysOnTop}
+                onClick={() => setDraft({ ...draft, alwaysOnTop: !draft.alwaysOnTop })}
+                className={`relative h-5 w-9 rounded-full border transition ${
+                  draft.alwaysOnTop
+                    ? 'border-cyan-300/30 bg-cyan-300/25'
+                    : 'border-white/10 bg-white/[0.06]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all ${
+                    draft.alwaysOnTop ? 'left-[18px]' : 'left-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="mt-2">
+              <p className="mb-1.5 text-[10px] text-slate-400">Положение при запуске</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {CORNERS.map((corner: Corner) => (
+                  <button
+                    key={corner}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, corner })}
+                    className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[9.5px] transition ${
+                      draft.corner === corner
+                        ? 'border-cyan-300/30 bg-cyan-300/[0.08] text-cyan-100'
+                        : 'border-white/[0.07] bg-white/[0.02] text-slate-500 hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <span className="relative block h-6 w-8 shrink-0 rounded border border-white/15 bg-black/20">
+                      <span className={`corner-dot ${corner}`} />
+                    </span>
+                    <span>{CORNER_LABELS[corner]}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+                Позиция применится после сохранения. Перетаскивание — за верхнюю панель.
+              </p>
+            </div>
+          </section>
+
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+                RSS-ленты
+              </h3>
+              <span className="text-[8.5px] text-slate-600">{feedCount} / 8</span>
+            </div>
+            <textarea
+              value={feedsText}
+              onChange={(event) => setFeedsText(event.target.value)}
+              rows={5}
+              spellCheck={false}
+              placeholder="https://example.com/rss"
+              className="w-full resize-none rounded-xl border border-white/10 bg-black/25 px-3 py-2 font-mono text-[9.5px] leading-relaxed text-slate-300 outline-none transition placeholder:text-slate-700 focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
+            />
+            <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+              По одному URL на строку, до 8 лент. Загрузка идёт в main-процессе, поэтому CORS не
+              мешает.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+              Источник сообщений
+            </h3>
+            <div className="space-y-1.5">
+              {SOURCE_OPTIONS.map((option) => {
+                const selected = draft.messengerSource === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, messengerSource: option.value })}
+                    className={`flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition ${
+                      selected
+                        ? 'border-cyan-300/25 bg-cyan-300/[0.07]'
+                        : 'border-white/[0.07] bg-white/[0.015] hover:bg-white/[0.035]'
+                    }`}
+                  >
+                    <span
+                      className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${
+                        selected ? 'border-cyan-300 bg-cyan-300/15' : 'border-white/20'
+                      }`}
+                    >
+                      {selected ? <span className="size-1.5 rounded-full bg-cyan-300" /> : null}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[10.5px] font-medium text-slate-300">
+                        {option.title}
+                      </span>
+                      <span className="block text-[8.5px] text-slate-600">{option.hint}</span>
+                    </span>
+                    {option.value === 'web' ? (
+                      <span className="shrink-0 text-[8px] text-cyan-300/70">локально</span>
+                    ) : option.value !== 'demo' ? (
+                      <span
+                        className={`shrink-0 text-[8px] ${
+                          selected ? selectedStatus.className : 'text-slate-600'
+                        }`}
+                      >
+                        {integrationLabel(
+                          option.value === 'system'
+                            ? capabilities?.system
+                            : capabilities?.matrix
+                        ).text}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-[8px] text-emerald-300/70">готово</span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+            {draft.messengerSource !== 'demo' && selectedCapability ? (
+              <p className="mt-2 rounded-lg border border-amber-300/15 bg-amber-300/[0.055] px-2.5 py-2 text-[8.5px] leading-relaxed text-amber-100/65">
+                {selectedCapability.reason}
+              </p>
+            ) : null}
+            {draft.messengerSource === 'web' ? (
+              <section>
+                <h3 className="mb-1 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+                  Web-сессии
+                </h3>
+                <WebConnections />
+              </section>
+            ) : null}
+
+            <p className="mt-2 text-[8.5px] leading-snug text-slate-600">
+              Горячая клавиша: <span className="text-slate-400">{formatHotkey(HOTKEY)}</span>
+            </p>
+          </section>
+
+          {error ? (
+            <p className="rounded-lg border border-rose-300/20 bg-rose-300/[0.07] px-2.5 py-2 text-[9.5px] leading-snug text-rose-200">
+              {error}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.08] bg-black/20 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => void reset()}
+            disabled={saving}
+            className="flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-[9.5px] text-slate-500 transition hover:text-slate-300 disabled:opacity-40"
+          >
+            <RotateCcw size={11} />
+            Сбросить
+          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="rounded-lg border border-white/10 px-3 py-1.5 text-[10px] text-slate-400 transition hover:bg-white/[0.05] hover:text-slate-200 disabled:opacity-40"
+            >
+              Отмена
+            </button>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={saving}
+              className="flex items-center gap-1.5 rounded-lg border border-cyan-300/25 bg-cyan-300/15 px-3 py-1.5 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/20 disabled:opacity-50"
+            >
+              <Check size={11} />
+              {saving ? 'Сохраняю…' : 'Сохранить'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

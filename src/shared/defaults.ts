@@ -1,0 +1,76 @@
+import type { Corner, Settings, WebServiceId, ZodiacSign } from './types'
+
+export const WINDOW_WIDTH = 380
+export const WINDOW_HEIGHT = 750
+
+export const HOTKEY = 'CommandOrControl+Shift+Space'
+export const HOTKEY_ALT = 'CommandOrControl+Shift+M'
+export const HOTKEY_QUIT = 'CommandOrControl+Shift+Q'
+export const HOTKEY_QUIT_ALT = 'CommandOrControl+Alt+Q'
+
+export const NEWS_REFRESH_MS = 15 * 60 * 1000
+export const HOROSCOPE_TTL_MS = 24 * 60 * 60 * 1000
+
+export const DEFAULT_RSS_FEEDS = [
+  'https://habr.com/ru/rss/news/?fl=ru',
+  'https://www.kommersant.ru/RSS/news.xml',
+  'https://www.theguardian.com/world/rss'
+]
+
+export const ZODIAC_META: Record<ZodiacSign, { label: string; glyph: string; dates: string }> = {
+  aries: { label: 'Овен', glyph: '♈', dates: '21.03–19.04' },
+  taurus: { label: 'Телец', glyph: '♉', dates: '20.04–20.05' },
+  gemini: { label: 'Близнецы', glyph: '♊', dates: '21.05–20.06' },
+  cancer: { label: 'Рак', glyph: '♋', dates: '21.06–22.07' },
+  leo: { label: 'Лев', glyph: '♌', dates: '23.07–22.08' },
+  virgo: { label: 'Дева', glyph: '♍', dates: '23.08–22.09' },
+  libra: { label: 'Весы', glyph: '♎', dates: '23.09–22.10' },
+  scorpio: { label: 'Скорпион', glyph: '♏', dates: '23.10–21.11' },
+  sagittarius: { label: 'Стрелец', glyph: '♐', dates: '22.11–21.12' },
+  capricorn: { label: 'Козерог', glyph: '♑', dates: '22.12–19.01' },
+  aquarius: { label: 'Водолей', glyph: '♒', dates: '20.01–18.02' },
+  pisces: { label: 'Рыбы', glyph: '♓', dates: '19.02–20.03' }
+}
+
+export const CORNER_LABELS: Record<Corner, string> = {
+  'top-left': 'Слева сверху',
+  'top-right': 'Справа сверху',
+  'bottom-left': 'Слева снизу',
+  'bottom-right': 'Справа снизу'
+}
+
+export const MESSENGER_SOURCE_LABELS = {
+  demo: 'Демо-данные',
+  web: 'Web-сессии',
+  system: 'Уведомления ОС',
+  matrix: 'Matrix / mautrix'
+} as const
+
+export const WEB_SERVICE_META: Record<
+  WebServiceId,
+  { name: string; url: string; partition: string }
+> = {
+  max: { name: 'MAX', url: 'https://web.max.ru/', partition: 'persist:pulse-web-max' },
+  telegram: {
+    name: 'Telegram',
+    url: 'https://web.telegram.org/k/',
+    partition: 'persist:pulse-web-telegram'
+  },
+  vk: { name: 'ВКонтакте', url: 'https://vk.com/im', partition: 'persist:pulse-web-vk' },
+  whatsapp: {
+    name: 'WhatsApp',
+    url: 'https://web.whatsapp.com/',
+    partition: 'persist:pulse-web-whatsapp'
+  }
+}
+
+export function createDefaultSettings(): Settings {
+  return {
+    rssFeeds: [...DEFAULT_RSS_FEEDS],
+    zodiacSign: 'leo',
+    opacity: 0.92,
+    alwaysOnTop: true,
+    corner: 'top-right',
+    messengerSource: 'demo'
+  }
+}

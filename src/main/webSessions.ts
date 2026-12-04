@@ -1,0 +1,266 @@
+import { BrowserWindow, ipcMain, session, shell } from 'electron'
+import { join } from 'node:path'
+import type { WebMessage, WebServiceId, WebSessionState } from '../shared/types'
+import { WEB_SERVICES } from '../shared/types'
+import { WEB_SERVICE_META } from '../shared/defaults'
+import { getMainWindow, resourcePath } from './window'
+
+interface SessionRuntime {
+  window: BrowserWindow
+  allowClose: boolean
+  unread: number
+  messages: WebMessage[]
+  lastNotificationAt: string | null
+  lastNotificationKey: string
+  lastNotificationTime: number
+}
+
+const runtimes = new Map<WebServiceId, SessionRuntime>()
+let notificationCounter = 0
+let notificationHandlerRegistered = false
+let disposed = false
+
+function isWebService(value: unknown): value is WebServiceId {
+  return typeof value === 'string' && (WEB_SERVICES as readonly string[]).includes(value)
+}
+
+function getRuntimeBySender(sender: Electron.WebContents): [WebServiceId, SessionRuntime] | null {
+  for (const [id, runtime] of runtimes) {
+    if (runtime.window.webContents === sender) return [id, runtime]
+  }
+  return null
+}
+
+function cloneMessages(messages: WebMessage[]): WebMessage[] {
+  return messages.map((message) => ({ ...message }))
+}
+
+export function getWebSessionStates(): WebSessionState[] {
+  return WEB_SERVICES.map((id) => {
+    const meta = WEB_SERVICE_META[id]
+    const runtime = runtimes.get(id)
+    return {
+      id,
+      name: meta.name,
+      url: meta.url,
+      opened: Boolean(runtime),
+      unread: runtime?.unread ?? 0,
+      messages: cloneMessages(runtime?.messages ?? []),
+      lastNotificationAt: runtime?.lastNotificationAt ?? null
+    }
+  })
+}
+
+function sendUpdate(): void {
+  const mainWindow = getMainWindow()
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  mainWindow.webContents.send('web-sessions:update', getWebSessionStates())
+}
+
+function parseUnreadFromTitle(title: string): number {
+  const match = title.match(/\((\d+)\)/)
+  if (!match) return 0
+  const value = Number(match[1])
+  return Number.isFinite(value) ? Math.min(99, Math.max(0, value)) : 0
+}
+
+function truncate(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
+}
+
+function configureSession(id: WebServiceId): Electron.Session {
+  const meta = WEB_SERVICE_META[id]
+  const ses = session.fromPartition(meta.partition)
+
+  ses.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(permission === 'notifications')
+  })
+  ses.setPermissionCheckHandler((_webContents, permission) => permission === 'notifications')
+  ses.setUserAgent(
+    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`
+  )
+
+  return ses
+}
+
+function showRuntimeWindow(runtime: SessionRuntime): void {
+  if (runtime.window.isDestroyed()) return
+  runtime.window.show()
+  runtime.window.focus()
+}
+
+export async function openWebSession(id: WebServiceId): Promise<void> {
+  if (!isWebService(id)) throw new Error('Неизвестный мессенджер')
+  const existing = runtimes.get(id)
+  if (existing) {
+    showRuntimeWindow(existing)
+    return
+  }
+
+  const meta = WEB_SERVICE_META[id]
+  configureSession(id)
+
+  const window = new BrowserWindow({
+    width: 1120,
+    height: 840,
+    minWidth: 820,
+    minHeight: 600,
+    show: false,
+    title: `Pulse · ${meta.name}`,
+    backgroundColor: '#ffffff',
+    autoHideMenuBar: true,
+    ...(resourcePath('icon.png') ? { icon: resourcePath('icon.png') } : {}),
+    webPreferences: {
+      partition: meta.partition,
+      preload: join(__dirname, '../preload/webSession.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false,
+      backgroundThrottling: false
+    }
+  })
+
+  const runtime: SessionRuntime = {
+    window,
+    allowClose: false,
+    unread: 0,
+    messages: [],
+    lastNotificationAt: null,
+    lastNotificationKey: '',
+    lastNotificationTime: 0
+  }
+  runtimes.set(id, runtime)
+
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) return { action: 'allow' }
+    void shell.openExternal(url).catch(() => undefined)
+    return { action: 'deny' }
+  })
+
+  window.webContents.on('page-title-updated', (_event, title) => {
+    const unread = parseUnreadFromTitle(title)
+    if (unread !== runtime.unread) {
+      runtime.unread = unread
+      sendUpdate()
+    }
+  })
+
+  window.webContents.on('did-finish-load', () => {
+    if (window.isVisible()) return
+    window.show()
+    sendUpdate()
+  })
+
+  window.on('ready-to-show', () => {
+    if (!window.isVisible()) window.show()
+  })
+
+  let reloadAttempts = 0
+  window.on('close', (event) => {
+    if (runtime.allowClose) return
+    event.preventDefault()
+    // Keep the web client alive (and visible in the taskbar) instead of
+    // silently hiding it: a vanished login window looks like a crash.
+    window.minimize()
+  })
+
+  window.on('closed', () => {
+    if (runtimes.get(id) === runtime) runtimes.delete(id)
+    sendUpdate()
+  })
+
+  window.webContents.on('render-process-gone', (_event, details) => {
+    console.error(`[web:${id}] renderer process gone:`, details.reason, details.exitCode)
+    if (disposed || runtime.allowClose || window.isDestroyed()) return
+    if (details.reason !== 'clean-exit' && reloadAttempts < 2) {
+      reloadAttempts += 1
+      setTimeout(() => {
+        if (!window.isDestroyed()) window.reload()
+      }, 800)
+    }
+  })
+
+  window.webContents.on('unresponsive', () => {
+    console.warn(`[web:${id}] renderer unresponsive`)
+  })
+
+  window.webContents.on('did-fail-load', (_event, code, description, url) => {
+    console.warn(`[web:${id}] load failed ${code} ${description} ${url}`)
+  })
+
+  void window.loadURL(meta.url).catch((error) => {
+    console.warn(`[web:${id}] loadURL failed:`, error)
+    if (!window.isDestroyed()) window.show()
+  })
+
+  // Some login pages never fire ready-to-show; still give the user a window.
+  setTimeout(() => {
+    if (!window.isDestroyed() && !window.isVisible()) window.show()
+  }, 2500)
+
+  sendUpdate()
+}
+
+export async function logoutWebSession(id: WebServiceId): Promise<void> {
+  if (!isWebService(id)) throw new Error('Неизвестный мессенджер')
+  const runtime = runtimes.get(id)
+  if (runtime) {
+    runtime.allowClose = true
+    runtime.window.destroy()
+    runtimes.delete(id)
+  }
+
+  const meta = WEB_SERVICE_META[id]
+  const ses = session.fromPartition(meta.partition)
+  await ses.clearStorageData()
+  await ses.clearCache()
+  sendUpdate()
+}
+
+export function disposeWebSessions(): void {
+  disposed = true
+  for (const runtime of runtimes.values()) {
+    runtime.allowClose = true
+    if (!runtime.window.isDestroyed()) runtime.window.destroy()
+  }
+  runtimes.clear()
+}
+
+export function registerWebSessionNotifications(): void {
+  if (notificationHandlerRegistered) return
+  notificationHandlerRegistered = true
+
+  ipcMain.on('web-session:notification', (event, rawPayload) => {
+    if (disposed) return
+    const entry = getRuntimeBySender(event.sender)
+    if (!entry) return
+    const [id, runtime] = entry
+    if (!rawPayload || typeof rawPayload !== 'object') return
+
+    const payload = rawPayload as Record<string, unknown>
+    const title = truncate(payload.title, 240)
+    const body = truncate(payload.body, 1200)
+    if (!title && !body) return
+
+    const now = Date.now()
+    const key = `${title}\u0000${body}`
+    if (key === runtime.lastNotificationKey && now - runtime.lastNotificationTime < 2500) return
+
+    const meta = WEB_SERVICE_META[id]
+    const message: WebMessage = {
+      id: `${id}-${now}-${++notificationCounter}`,
+      title: title || meta.name,
+      body: body || title,
+      receivedAt: new Date(now).toISOString()
+    }
+
+    runtime.lastNotificationKey = key
+    runtime.lastNotificationTime = now
+    runtime.lastNotificationAt = message.receivedAt
+    runtime.unread = Math.min(99, runtime.unread + 1)
+    runtime.messages = [message, ...runtime.messages].slice(0, 20)
+    sendUpdate()
+  })
+}
