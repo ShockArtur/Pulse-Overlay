@@ -5,6 +5,7 @@ import {
   AtSign,
   ChevronDown,
   ChevronUp,
+  EyeOff,
   MessageCircle,
   MessageSquare,
   MessagesSquare,
@@ -46,6 +47,7 @@ interface MessengerWidgetProps {
   source: MessengerSource
   hiddenMessengers?: WebServiceId[]
   onOpenSettings: () => void
+  onHide: () => void
 }
 
 const TAB_COLLAPSE_KEY = 'pulse:messenger-tabs-collapsed'
@@ -53,7 +55,8 @@ const TAB_COLLAPSE_KEY = 'pulse:messenger-tabs-collapsed'
 export function MessengerWidget({
   source,
   hiddenMessengers = [],
-  onOpenSettings
+  onOpenSettings,
+  onHide
 }: MessengerWidgetProps): JSX.Element {
   const { snapshot, retry } = useMessengerFeed(source)
   const [active, setActive] = useState<MessengerId>('max')
@@ -90,15 +93,26 @@ export function MessengerWidget({
           icon={<MessagesSquare size={14} />}
           title="Мессенджеры"
           action={
-            <button
-              type="button"
-              onClick={retry}
-              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
-              title="Переподключить источник"
-              aria-label="Переподключить источник сообщений"
-            >
-              <RefreshCw size={12} className={snapshot.connecting ? 'animate-spin' : ''} />
-            </button>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={retry}
+                className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
+                title="Переподключить источник"
+                aria-label="Переподключить источник сообщений"
+              >
+                <RefreshCw size={12} className={snapshot.connecting ? 'animate-spin' : ''} />
+              </button>
+              <button
+                type="button"
+                onClick={onHide}
+                className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-rose-300/10 hover:text-rose-200"
+                title="Скрыть блок «Мессенджеры»"
+                aria-label="Скрыть блок Мессенджеры"
+              >
+                <EyeOff size={12} />
+              </button>
+            </div>
           }
         />
         <div className="flex min-h-[148px] flex-col items-center justify-center px-4 text-center">
@@ -172,6 +186,15 @@ export function MessengerWidget({
               aria-label="Переподключить источник сообщений"
             >
               <RefreshCw size={12} className={snapshot.connecting ? 'animate-spin' : ''} />
+            </button>
+            <button
+              type="button"
+              onClick={onHide}
+              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-rose-300/10 hover:text-rose-200"
+              title="Скрыть блок «Мессенджеры»"
+              aria-label="Скрыть блок Мессенджеры"
+            >
+              <EyeOff size={12} />
             </button>
           </div>
         }

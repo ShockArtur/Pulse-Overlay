@@ -6,9 +6,10 @@ import type {
   MessengerSource,
   NotificationCapabilities,
   Settings,
-  WebServiceId
+  WebServiceId,
+  WidgetSection
 } from '../../../shared/types'
-import { CORNERS, WEB_SERVICES, ZODIAC_SIGNS } from '../../../shared/types'
+import { CORNERS, WEB_SERVICES, WIDGET_SECTIONS, ZODIAC_SIGNS } from '../../../shared/types'
 import { CORNER_LABELS, HOTKEY, WEB_SERVICE_META, ZODIAC_META } from '../../../shared/defaults'
 import { formatHotkey } from '../utils/format'
 import { WebConnections } from './WebConnections'
@@ -17,6 +18,12 @@ interface SettingsModalProps {
   settings: Settings
   onClose: () => void
   onSaved: (settings: Settings) => void
+}
+
+const SECTION_LABELS: Record<WidgetSection, string> = {
+  messengers: 'Мессенджеры',
+  news: 'Новости',
+  horoscope: 'Гороскоп'
 }
 
 const SOURCE_OPTIONS: Array<{ value: MessengerSource; title: string; hint: string }> = [
@@ -105,6 +112,16 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
     .filter(Boolean).length
   const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
   const hiddenMessengers = draft.hiddenMessengers ?? []
+  const hiddenSections = draft.hiddenSections ?? []
+
+  const toggleSection = (section: WidgetSection): void => {
+    setDraft({
+      ...draft,
+      hiddenSections: hiddenSections.includes(section)
+        ? hiddenSections.filter((value) => value !== section)
+        : [...hiddenSections, section]
+    })
+  }
 
   const toggleMessenger = (id: WebServiceId): void => {
     setDraft({
@@ -296,6 +313,58 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
                 Позиция применится после сохранения. Перетаскивание — за верхнюю панель.
               </p>
             </div>
+          </section>
+
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+                Блоки виджета
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, hiddenSections: [] })}
+                disabled={hiddenSections.length === 0}
+                className="text-[8.5px] text-cyan-300/70 transition hover:text-cyan-200 disabled:text-slate-700"
+              >
+                Показать все
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {WIDGET_SECTIONS.map((section) => {
+                const hidden = hiddenSections.includes(section)
+                return (
+                  <button
+                    key={section}
+                    type="button"
+                    onClick={() => toggleSection(section)}
+                    aria-pressed={!hidden}
+                    className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-2 text-left transition ${
+                      hidden
+                        ? 'border-white/[0.06] bg-white/[0.015] text-slate-600'
+                        : 'border-emerald-300/15 bg-emerald-300/[0.045] text-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`size-1.5 shrink-0 rounded-full ${
+                        hidden ? 'bg-slate-700' : 'bg-emerald-300/80'
+                      }`}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[9.5px]">
+                        {SECTION_LABELS[section]}
+                      </span>
+                      <span className="block text-[8px] text-slate-600">
+                        {hidden ? 'скрыт' : 'виден'}
+                      </span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+              Скрытые блоки убираются с главного экрана. Вернуть их можно здесь или кнопкой
+              «Показать все».
+            </p>
           </section>
 
           <section>

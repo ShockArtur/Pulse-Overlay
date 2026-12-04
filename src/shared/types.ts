@@ -27,6 +27,10 @@ export const WEB_SERVICES = ['max', 'telegram', 'vk', 'whatsapp'] as const
 
 export type WebServiceId = (typeof WEB_SERVICES)[number]
 
+export const WIDGET_SECTIONS = ['messengers', 'news', 'horoscope'] as const
+
+export type WidgetSection = (typeof WIDGET_SECTIONS)[number]
+
 export interface WebMessage {
   id: string
   title: string
@@ -58,6 +62,8 @@ export interface Settings {
   messengerSource: MessengerSource
   /** Messenger tabs hidden from the widget. */
   hiddenMessengers: WebServiceId[]
+  /** Whole widget sections hidden from the dashboard. */
+  hiddenSections: WidgetSection[]
 }
 
 export interface NewsItem {

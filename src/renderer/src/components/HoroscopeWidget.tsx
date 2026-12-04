@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { JSX } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronRight, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronRight, ExternalLink, EyeOff, RefreshCw, Sparkles } from 'lucide-react'
 import type { ZodiacSign } from '../../../shared/types'
 import { ZODIAC_META } from '../../../shared/defaults'
 import { useHoroscope } from '../hooks/useHoroscope'
@@ -13,9 +13,14 @@ import { SectionHeader } from './SectionHeader'
 interface HoroscopeWidgetProps {
   sign: ZodiacSign
   onSelectSign: (sign: ZodiacSign) => Promise<void>
+  onHide: () => void
 }
 
-export function HoroscopeWidget({ sign, onSelectSign }: HoroscopeWidgetProps): JSX.Element {
+export function HoroscopeWidget({
+  sign,
+  onSelectSign,
+  onHide
+}: HoroscopeWidgetProps): JSX.Element {
   const { data, loading, fromCache, warning, refresh } = useHoroscope(sign)
   const [detailOpen, setDetailOpen] = useState(false)
   const meta = ZODIAC_META[sign]
@@ -36,15 +41,26 @@ export function HoroscopeWidget({ sign, onSelectSign }: HoroscopeWidgetProps): J
           </span>
         }
         action={
-          <button
-            type="button"
-            onClick={refresh}
-            className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
-            title="Обновить гороскоп"
-            aria-label="Обновить гороскоп"
-          >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-          </button>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={refresh}
+              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
+              title="Обновить гороскоп"
+              aria-label="Обновить гороскоп"
+            >
+              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            </button>
+            <button
+              type="button"
+              onClick={onHide}
+              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-rose-300/10 hover:text-rose-200"
+              title="Скрыть блок «Гороскоп»"
+              aria-label="Скрыть блок Гороскоп"
+            >
+              <EyeOff size={12} />
+            </button>
+          </div>
         }
       />
 

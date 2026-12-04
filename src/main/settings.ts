@@ -1,8 +1,21 @@
 import { app } from 'electron'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { CORNERS, MESSENGER_SOURCES, WEB_SERVICES, ZODIAC_SIGNS } from '../shared/types'
-import type { Corner, MessengerSource, Settings, WebServiceId, ZodiacSign } from '../shared/types'
+import {
+  CORNERS,
+  MESSENGER_SOURCES,
+  WEB_SERVICES,
+  WIDGET_SECTIONS,
+  ZODIAC_SIGNS
+} from '../shared/types'
+import type {
+  Corner,
+  MessengerSource,
+  Settings,
+  WebServiceId,
+  WidgetSection,
+  ZodiacSign
+} from '../shared/types'
 import { createDefaultSettings } from '../shared/defaults'
 
 const MAX_FEEDS = 8
@@ -59,7 +72,16 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
             )
           )
         ]
-      : [...base.hiddenMessengers]
+      : [...base.hiddenMessengers],
+    hiddenSections: Array.isArray(candidate.hiddenSections)
+      ? [
+          ...new Set(
+            candidate.hiddenSections.filter((value): value is WidgetSection =>
+              isOneOf(WIDGET_SECTIONS, value)
+            )
+          )
+        ]
+      : [...base.hiddenSections]
   }
 }
 

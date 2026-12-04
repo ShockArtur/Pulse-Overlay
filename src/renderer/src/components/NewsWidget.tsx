@@ -1,5 +1,5 @@
 import type { JSX, MouseEvent } from 'react'
-import { ExternalLink, Newspaper, RefreshCw, TriangleAlert } from 'lucide-react'
+import { ExternalLink, EyeOff, Newspaper, RefreshCw, TriangleAlert } from 'lucide-react'
 import { useNews } from '../hooks/useNews'
 import { formatRelative } from '../utils/format'
 import { SectionHeader } from './SectionHeader'
@@ -15,9 +15,10 @@ function SkeletonItem(): JSX.Element {
 
 interface NewsWidgetProps {
   feeds: string[]
+  onHide: () => void
 }
 
-export function NewsWidget({ feeds }: NewsWidgetProps): JSX.Element {
+export function NewsWidget({ feeds, onHide }: NewsWidgetProps): JSX.Element {
   const { items, errors, loading, refreshing, error, fetchedAt, refresh } = useNews(feeds)
 
   const openLink = (event: MouseEvent<HTMLAnchorElement>, url: string): void => {
@@ -42,15 +43,26 @@ export function NewsWidget({ feeds }: NewsWidgetProps): JSX.Element {
           )
         }
         action={
-          <button
-            type="button"
-            onClick={refresh}
-            className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
-            title="Обновить новости"
-            aria-label="Обновить новости"
-          >
-            <RefreshCw size={12} className={refreshing || loading ? 'animate-spin' : ''} />
-          </button>
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={refresh}
+              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
+              title="Обновить новости"
+              aria-label="Обновить новости"
+            >
+              <RefreshCw size={12} className={refreshing || loading ? 'animate-spin' : ''} />
+            </button>
+            <button
+              type="button"
+              onClick={onHide}
+              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-rose-300/10 hover:text-rose-200"
+              title="Скрыть блок «Новости»"
+              aria-label="Скрыть блок Новости"
+            >
+              <EyeOff size={12} />
+            </button>
+          </div>
         }
       />
 

@@ -72,6 +72,7 @@ export function createDefaultSettings(): Settings {
     alwaysOnTop: true,
     corner: 'top-right',
     messengerSource: 'demo',
-    hiddenMessengers: []
+    hiddenMessengers: [],
+    hiddenSections: []
   }
 }

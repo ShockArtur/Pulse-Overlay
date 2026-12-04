@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { JSX } from 'react'
 import { Activity, RefreshCw, TriangleAlert } from 'lucide-react'
-import type { Settings, ZodiacSign } from '../../shared/types'
+import type { Settings, WidgetSection, ZodiacSign } from '../../shared/types'
+import { WIDGET_SECTIONS } from '../../shared/types'
 import { HOTKEY } from '../../shared/defaults'
 import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
@@ -64,6 +65,21 @@ export default function App(): JSX.Element {
     setSettings(saved)
   }, [])
 
+  const hideSection = useCallback(
+    async (section: WidgetSection) => {
+      if (!settings) return
+      try {
+        const saved = await window.widgetApi.settings.save({
+          hiddenSections: [...new Set([...(settings.hiddenSections ?? []), section])]
+        })
+        setSettings(saved)
+      } catch (error) {
+        console.warn('Failed to hide widget section:', error)
+      }
+    },
+    [settings]
+  )
+
   if (!hasBridge) {
     return (
       <div className="widget-shell items-center justify-center p-6">
@@ -120,6 +136,11 @@ export default function App(): JSX.Element {
     )
   }
 
+  const hiddenSections = settings.hiddenSections ?? []
+  const allSectionsHidden = WIDGET_SECTIONS.every((section) =>
+    hiddenSections.includes(section)
+  )
+
   return (
     <div
       className="widget-shell"
@@ -133,13 +154,40 @@ export default function App(): JSX.Element {
       <Header clock={clock} alwaysOnTop={settings.alwaysOnTop} onOpenSettings={openSettings} />
 
       <main className="widget-scroll relative z-10 min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-1">
-        <MessengerWidget
-          source={settings.messengerSource}
-          hiddenMessengers={settings.hiddenMessengers}
-          onOpenSettings={openSettings}
-        />
-        <NewsWidget feeds={settings.rssFeeds} />
-        <HoroscopeWidget sign={settings.zodiacSign} onSelectSign={changeZodiacSign} />
+        {!hiddenSections.includes('messengers') ? (
+          <MessengerWidget
+            source={settings.messengerSource}
+            hiddenMessengers={settings.hiddenMessengers}
+            onOpenSettings={openSettings}
+            onHide={() => void hideSection('messengers')}
+          />
+        ) : null}
+        {!hiddenSections.includes('news') ? (
+          <NewsWidget feeds={settings.rssFeeds} onHide={() => void hideSection('news')} />
+        ) : null}
+        {!hiddenSections.includes('horoscope') ? (
+          <HoroscopeWidget
+            sign={settings.zodiacSign}
+            onSelectSign={changeZodiacSign}
+            onHide={() => void hideSection('horoscope')}
+          />
+        ) : null}
+
+        {allSectionsHidden ? (
+          <section className="glass-card flex min-h-[220px] flex-col items-center justify-center px-5 text-center">
+            <p className="text-[12px] font-medium text-slate-200">Все блоки скрыты</p>
+            <p className="mt-1.5 max-w-[260px] text-[10px] leading-relaxed text-slate-500">
+              Мессенджеры, новости и гороскоп можно вернуть в настройках.
+            </p>
+            <button
+              type="button"
+              onClick={openSettings}
+              className="mt-3 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-1.5 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
+            >
+              Настроить блоки
+            </button>
+          </section>
+        ) : null}
       </main>
 
       <footer className="relative z-10 flex h-5 shrink-0 items-center justify-between border-t border-white/[0.055] px-4 text-[8px] text-slate-600">
