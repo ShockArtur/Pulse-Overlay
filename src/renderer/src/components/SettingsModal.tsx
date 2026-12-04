@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties, JSX } from 'react'
-import { Check, RotateCcw, X } from 'lucide-react'
+import { Check, Loader2, MapPin, RotateCcw, Search, X } from 'lucide-react'
 import type {
   Corner,
   MessengerSource,
   NotificationCapabilities,
   Settings,
+  WeatherCity,
   WebServiceId,
   WidgetSection
 } from '../../../shared/types'
 import { CORNERS, WEB_SERVICES, WIDGET_SECTIONS, ZODIAC_SIGNS } from '../../../shared/types'
-import { CORNER_LABELS, HOTKEY, WEB_SERVICE_META, ZODIAC_META } from '../../../shared/defaults'
+import {
+  CORNER_LABELS,
+  DEFAULT_WEATHER_LOCATION,
+  HOTKEY,
+  WEB_SERVICE_META,
+  ZODIAC_META
+} from '../../../shared/defaults'
 import { formatHotkey } from '../utils/format'
 import { WebConnections } from './WebConnections'
 
@@ -23,6 +30,7 @@ interface SettingsModalProps {
 const SECTION_LABELS: Record<WidgetSection, string> = {
   messengers: 'Мессенджеры',
   news: 'Новости',
+  weather: 'Погода',
   horoscope: 'Гороскоп'
 }
 
@@ -75,6 +83,10 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
   const [capabilities, setCapabilities] = useState<NotificationCapabilities | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [cityQuery, setCityQuery] = useState('')
+  const [cityResults, setCityResults] = useState<WeatherCity[]>([])
+  const [citySearching, setCitySearching] = useState(false)
+  const [cityError, setCityError] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -99,6 +111,44 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [onClose, saving])
 
+  useEffect(() => {
+    const query = cityQuery.trim()
+    if (query.length < 2) {
+      setCityResults([])
+      setCitySearching(false)
+      setCityError(null)
+      return
+    }
+
+    let alive = true
+    setCitySearching(true)
+    setCityError(null)
+    const timer = window.setTimeout(() => {
+      window.widgetApi.weather
+        .searchCities(query)
+        .then((results) => {
+          if (!alive) return
+          setCityResults(results)
+          setCitySearching(false)
+        })
+        .catch((searchError: unknown) => {
+          if (!alive) return
+          setCityResults([])
+          setCitySearching(false)
+          setCityError(
+            searchError instanceof Error
+              ? searchError.message.replace(/^Error invoking remote method '[^']+':\s*/i, '')
+              : 'Не удалось найти город'
+          )
+        })
+    }, 300)
+
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [cityQuery])
+
   const selectedCapability =
     draft.messengerSource === 'system'
       ? capabilities?.system
@@ -113,6 +163,7 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
   const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
   const hiddenMessengers = draft.hiddenMessengers ?? []
   const hiddenSections = draft.hiddenSections ?? []
+  const weatherLocation = draft.weatherLocation ?? DEFAULT_WEATHER_LOCATION
 
   const toggleSection = (section: WidgetSection): void => {
     setDraft({
@@ -329,7 +380,7 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
                 Показать все
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {WIDGET_SECTIONS.map((section) => {
                 const hidden = hiddenSections.includes(section)
                 return (
@@ -364,6 +415,100 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
             <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
               Скрытые блоки убираются с главного экрана. Вернуть их можно здесь или кнопкой
               «Показать все».
+            </p>
+          </section>
+
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+                Погода
+              </h3>
+              <span className="text-[8px] text-cyan-300/60">Open-Meteo</span>
+            </div>
+            <div className="rounded-xl border border-white/[0.07] bg-white/[0.018] p-2.5">
+              <div className="flex items-start gap-2">
+                <MapPin size={13} className="mt-0.5 shrink-0 text-cyan-300/80" />
+                <div className="min-w-0">
+                  <p className="truncate text-[10.5px] font-medium text-slate-200">
+                    {weatherLocation.name}
+                  </p>
+                  <p className="truncate text-[8.5px] text-slate-600">
+                    {[weatherLocation.admin1, weatherLocation.country]
+                      .filter(Boolean)
+                      .join(', ') || 'Текущий город'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative mt-2">
+                <Search
+                  size={12}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-600"
+                />
+                <input
+                  type="search"
+                  value={cityQuery}
+                  onChange={(event) => setCityQuery(event.target.value)}
+                  placeholder="Найти город…"
+                  className="w-full rounded-lg border border-white/10 bg-black/25 py-1.5 pl-7 pr-8 text-[10px] text-slate-300 outline-none transition placeholder:text-slate-700 focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
+                />
+                {citySearching ? (
+                  <Loader2
+                    size={12}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-cyan-300/60"
+                  />
+                ) : null}
+              </div>
+
+              {cityQuery.trim().length >= 2 ? (
+                <div className="mt-1 max-h-32 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#0b111e]">
+                  {cityResults.length > 0 ? (
+                    cityResults.map((city) => (
+                      <button
+                        key={city.id}
+                        type="button"
+                        onClick={() => {
+                          setDraft({
+                            ...draft,
+                            weatherLocation: {
+                              name: city.name,
+                              latitude: city.latitude,
+                              longitude: city.longitude,
+                              ...(city.country ? { country: city.country } : {}),
+                              ...(city.admin1 ? { admin1: city.admin1 } : {}),
+                              ...(city.timezone ? { timezone: city.timezone } : {})
+                            }
+                          })
+                          setCityQuery('')
+                          setCityResults([])
+                        }}
+                        className="flex w-full items-center justify-between gap-2 border-b border-white/[0.04] px-2.5 py-1.5 text-left transition last:border-0 hover:bg-white/[0.055]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-[10px] text-slate-300">
+                            {city.name}
+                          </span>
+                          <span className="block truncate text-[8px] text-slate-600">
+                            {[city.admin1, city.country].filter(Boolean).join(', ')}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-mono text-[8px] text-slate-700">
+                          {city.latitude.toFixed(2)}, {city.longitude.toFixed(2)}
+                        </span>
+                      </button>
+                    ))
+                  ) : !citySearching && !cityError ? (
+                    <p className="px-2.5 py-2 text-[9px] text-slate-600">Ничего не найдено</p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {cityError ? (
+                <p className="mt-1.5 text-[8.5px] leading-snug text-rose-300/80">{cityError}</p>
+              ) : null}
+            </div>
+            <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+              Поиск идёт через Open-Meteo Geocoding. Выбранный город применится после сохранения.
             </p>
           </section>
 

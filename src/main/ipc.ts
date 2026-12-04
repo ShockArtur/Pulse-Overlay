@@ -9,6 +9,11 @@ import { fetchNews } from './news'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
 import {
+  fetchWeather,
+  parseWeatherLocation,
+  searchWeatherCities
+} from './weather'
+import {
   applyWindowSettings,
   getMainWindow,
   openExternalSafely,
@@ -67,6 +72,19 @@ export function registerIpcHandlers(store: SettingsStore): void {
       throw new Error('Некорректный знак зодиака')
     }
     return fetchHoroscope(rawSign as ZodiacSign)
+  })
+
+  handle('weather:get', async (_event, rawLocation) => {
+    const location = parseWeatherLocation(rawLocation)
+    if (!location) throw new Error('Некорректный город для прогноза погоды')
+    return fetchWeather(location)
+  })
+
+  handle('weather:search', async (_event, rawQuery) => {
+    if (typeof rawQuery !== 'string' || rawQuery.trim().length < 2 || rawQuery.length > 80) {
+      throw new Error('Введите минимум 2 символа названия города')
+    }
+    return searchWeatherCities(rawQuery)
   })
 
   handle('integrations:capabilities', () => getNotificationCapabilities())

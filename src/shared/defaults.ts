@@ -1,4 +1,4 @@
-import type { Corner, Settings, WebServiceId, ZodiacSign } from './types'
+import type { Corner, Settings, WeatherLocation, WebServiceId, ZodiacSign } from './types'
 
 export const WINDOW_WIDTH = 380
 export const WINDOW_HEIGHT = 750
@@ -16,6 +16,15 @@ export const DEFAULT_RSS_FEEDS = [
   'https://www.kommersant.ru/RSS/news.xml',
   'https://www.theguardian.com/world/rss'
 ]
+
+export const DEFAULT_WEATHER_LOCATION: WeatherLocation = {
+  name: 'Москва',
+  latitude: 55.7558,
+  longitude: 37.6173,
+  country: 'Россия',
+  admin1: 'Москва',
+  timezone: 'Europe/Moscow'
+}
 
 export const ZODIAC_META: Record<ZodiacSign, { label: string; glyph: string; dates: string }> = {
   aries: { label: 'Овен', glyph: '♈', dates: '21.03–19.04' },
@@ -73,6 +82,7 @@ export function createDefaultSettings(): Settings {
     corner: 'top-right',
     messengerSource: 'demo',
     hiddenMessengers: [],
-    hiddenSections: []
+    hiddenSections: [],
+    weatherLocation: { ...DEFAULT_WEATHER_LOCATION }
   }
 }

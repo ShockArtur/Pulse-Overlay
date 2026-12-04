@@ -8,6 +8,7 @@ import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
 import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
+import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
 import { formatClock, formatHotkey } from './utils/format'
 
@@ -165,6 +166,12 @@ export default function App(): JSX.Element {
         {!hiddenSections.includes('news') ? (
           <NewsWidget feeds={settings.rssFeeds} onHide={() => void hideSection('news')} />
         ) : null}
+        {!hiddenSections.includes('weather') ? (
+          <WeatherWidget
+            location={settings.weatherLocation}
+            onHide={() => void hideSection('weather')}
+          />
+        ) : null}
         {!hiddenSections.includes('horoscope') ? (
           <HoroscopeWidget
             sign={settings.zodiacSign}
@@ -177,7 +184,7 @@ export default function App(): JSX.Element {
           <section className="glass-card flex min-h-[220px] flex-col items-center justify-center px-5 text-center">
             <p className="text-[12px] font-medium text-slate-200">Все блоки скрыты</p>
             <p className="mt-1.5 max-w-[260px] text-[10px] leading-relaxed text-slate-500">
-              Мессенджеры, новости и гороскоп можно вернуть в настройках.
+              Мессенджеры, новости, погоду и гороскоп можно вернуть в настройках.
             </p>
             <button
               type="button"

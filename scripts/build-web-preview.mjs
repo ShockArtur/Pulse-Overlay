@@ -38,7 +38,15 @@ const settings = {
   corner: 'top-right',
   messengerSource: 'demo',
   hiddenMessengers: [],
-  hiddenSections: []
+  hiddenSections: [],
+  weatherLocation: {
+    name: 'Москва',
+    latitude: 55.7558,
+    longitude: 37.6173,
+    country: 'Россия',
+    admin1: 'Москва',
+    timezone: 'Europe/Moscow'
+  }
 }
 
 const horoscopes = {
@@ -56,9 +64,38 @@ const horoscopes = {
   pisces: 'Рыбы, ваша способность радоваться мелочам поможет справиться с любыми задачами. Несколько минут тишины будут ценнее совета.'
 }
 
+const previewHourly = Array.from({ length: 8 }, (_, index) => {
+  const date = new Date(now.getTime() + index * 60 * 60 * 1000)
+  const snowy = index === 3 || index === 4
+  const time = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}T${String(date.getHours()).padStart(2, '0')}:00`
+  return {
+    time,
+    temperature: -5 - index * 0.3,
+    precipitationProbability: snowy ? 70 : 5,
+    weatherCode: snowy ? 71 : 3
+  }
+})
+const previewCurrentTime = `${today}T${String(now.getHours()).padStart(2, '0')}:00`
+const previewWeather = {
+  current: {
+    time: previewCurrentTime,
+    temperature: -5,
+    apparentTemperature: -11,
+    weatherCode: 3,
+    windSpeed: 3.4,
+    humidity: 80,
+    isDay: true
+  },
+  hourly: previewHourly,
+  daily: [{ date: today, weatherCode: 71, max: -3, min: -8, sunrise: '', sunset: '' }],
+  fetchedAt: now.toISOString(),
+  timezone: 'Europe/Moscow'
+}
+
 const mock = `
 let previewSettings = ${JSON.stringify(settings)};
 const previewHoroscopes = ${JSON.stringify(horoscopes)};
+const previewWeather = ${JSON.stringify(previewWeather)};
 window.widgetApi = {
   settings: {
     get: async () => previewSettings,
@@ -90,6 +127,14 @@ window.widgetApi = {
         fetchedAt: new Date().toISOString()
       };
     }
+  },
+  weather: {
+    get: async (location) => ({ ...previewWeather, location }),
+    searchCities: async (query) => [
+      { id: 1, name: 'Москва', latitude: 55.7558, longitude: 37.6173, country: 'Россия', admin1: 'Москва', timezone: 'Europe/Moscow' },
+      { id: 2, name: 'Санкт-Петербург', latitude: 59.9386, longitude: 30.3141, country: 'Россия', admin1: 'Санкт-Петербург', timezone: 'Europe/Moscow' },
+      { id: 3, name: 'Казань', latitude: 55.7963, longitude: 49.1088, country: 'Россия', admin1: 'Татарстан', timezone: 'Europe/Moscow' }
+    ].filter((city) => city.name.toLowerCase().includes(String(query).toLowerCase()))
   },
   integrations: {
     getNotificationCapabilities: async () => ({

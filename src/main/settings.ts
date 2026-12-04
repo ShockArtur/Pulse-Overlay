@@ -17,6 +17,7 @@ import type {
   ZodiacSign
 } from '../shared/types'
 import { createDefaultSettings } from '../shared/defaults'
+import { normalizeWeatherLocation } from './weather'
 
 const MAX_FEEDS = 8
 const MAX_FEED_LENGTH = 2048
@@ -81,7 +82,8 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
             )
           )
         ]
-      : [...base.hiddenSections]
+      : [...base.hiddenSections],
+    weatherLocation: normalizeWeatherLocation(candidate.weatherLocation, base.weatherLocation)
   }
 }
 

@@ -13,6 +13,10 @@ const api: WidgetApi = {
   horoscope: {
     fetch: (sign) => ipcRenderer.invoke('horoscope:fetch', sign)
   },
+  weather: {
+    get: (location) => ipcRenderer.invoke('weather:get', location),
+    searchCities: (query) => ipcRenderer.invoke('weather:search', query)
+  },
   window: {
     hide: () => ipcRenderer.invoke('window:hide'),
     resetPosition: (corner) => ipcRenderer.invoke('window:reset-position', corner),

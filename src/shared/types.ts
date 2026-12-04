@@ -27,9 +27,57 @@ export const WEB_SERVICES = ['max', 'telegram', 'vk', 'whatsapp'] as const
 
 export type WebServiceId = (typeof WEB_SERVICES)[number]
 
-export const WIDGET_SECTIONS = ['messengers', 'news', 'horoscope'] as const
+export const WIDGET_SECTIONS = ['messengers', 'news', 'weather', 'horoscope'] as const
 
 export type WidgetSection = (typeof WIDGET_SECTIONS)[number]
+
+export interface WeatherLocation {
+  name: string
+  latitude: number
+  longitude: number
+  country?: string
+  admin1?: string
+  timezone?: string
+}
+
+export interface WeatherCity extends WeatherLocation {
+  id: number
+}
+
+export interface WeatherCurrent {
+  time: string
+  temperature: number
+  apparentTemperature: number
+  weatherCode: number
+  windSpeed: number
+  humidity: number
+  isDay: boolean
+}
+
+export interface WeatherHour {
+  time: string
+  temperature: number
+  precipitationProbability: number
+  weatherCode: number
+}
+
+export interface WeatherDay {
+  date: string
+  weatherCode: number
+  max: number
+  min: number
+  sunrise: string
+  sunset: string
+}
+
+export interface WeatherData {
+  location: WeatherLocation
+  current: WeatherCurrent
+  hourly: WeatherHour[]
+  daily: WeatherDay[]
+  fetchedAt: string
+  timezone: string
+}
 
 export interface WebMessage {
   id: string
@@ -64,6 +112,8 @@ export interface Settings {
   hiddenMessengers: WebServiceId[]
   /** Whole widget sections hidden from the dashboard. */
   hiddenSections: WidgetSection[]
+  /** City used by the weather block. */
+  weatherLocation: WeatherLocation
 }
 
 export interface NewsItem {
@@ -129,6 +179,10 @@ export interface WidgetApi {
   }
   horoscope: {
     fetch: (sign: ZodiacSign) => Promise<HoroscopeResult>
+  }
+  weather: {
+    get: (location: WeatherLocation) => Promise<WeatherData>
+    searchCities: (query: string) => Promise<WeatherCity[]>
   }
   window: {
     hide: () => Promise<void>

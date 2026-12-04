@@ -1,6 +1,6 @@
 # Pulse Overlay
 
-Компактный always-on-top виджет для рабочего стола: сообщения из мессенджеров, свежие RSS-новости и ежедневный гороскоп в одном полупрозрачном окне.
+Компактный always-on-top виджет для рабочего стола: сообщения из мессенджеров, свежие RSS-новости, погода и ежедневный гороскоп в одном окне.
 
 Проект собран на **Electron + React 19 + TypeScript + Tailwind CSS 4**. Это осознанный fallback по ТЗ: в системе не установлены `rustc`/`cargo`, поэтому вместо Tauri v2 выбран Electron. Для Tauri-варианта потребовались бы Rust toolchain и переписывание main-процесса; текущая архитектура повторяет нужные окна/IPC-паттерны.
 
@@ -66,15 +66,16 @@ npm run refs          # обновить ./references (git clone → tarball fal
 | Блок | Статус | Детали |
 |---|---|---|
 | Окно-оверлей | ✅ | `frame:false`, `transparent:true`, `alwaysOnTop` с уровнем `screen-saver`, `skipTaskbar`, позиция top-right, drag за header |
-| Glassmorphism UI | ✅ | Тёмный «стеклянный» фон, градиенты, blur-карточки, анимации; прозрачность всего окна 55–100% через `setOpacity`; при наведении окно становится полностью непрозрачным. Целые блоки «Мессенджеры», «Новости», «Гороскоп» скрываются в настройках или кнопкой в заголовке блока |
+| Glassmorphism UI | ✅ | Тёмный «стеклянный» фон, градиенты, blur-карточки, анимации; прозрачность всего окна 55–100% через `setOpacity`; при наведении окно становится полностью непрозрачным. Целые блоки «Мессенджеры», «Новости», «Погода», «Гороскоп» скрываются в настройках или кнопкой в заголовке блока |
 | Сворачивание/скрытие | ✅ | Глобальный shortcut `Ctrl+Shift+Space`, кнопка в header, пункт трея |
 | Системный трей | ✅ | Показать/скрыть, настройки, сброс позиции, выход; окно также имеет запись в панели задач и кнопку `×` как fallback, если трей скрыт |
 | Мессенджеры | ✅ web-сессии + демо | 4 вкладки (MAX, Telegram, ВКонтакте, WhatsApp), вход в отдельных web-окнах, cookies сохраняются, Notification API перехватывается, unread-бейджи и 3 последних уведомления. Ненужные вкладки скрываются в настройках, всю полосу можно свернуть кнопкой в header |
 | Режим А (ОС) | 🧩 заготовка | `NotificationSource` seam + capability probe; нативный WinRT-мост не собран (см. ниже) |
 | Режим Б (Matrix/Telegram) | 🧩 заготовка | `Matrix`/`GramJS` seam в `notificationService.ts` + capability probe по env |
 | RSS-новости | ✅ | `rss-parser` в main-процессе (обход CORS), 5 заголовков, кликабельные ссылки, автообновление каждые 15 минут |
+| Погода | ✅ | Open-Meteo без ключа: текущая/ощущаемая температура, состояние, ветер, влажность, максимум/минимум и ближайшее окно осадков. Поиск города в настройках, кэш на 10 минут |
 | Гороскоп | ✅ | Только Europa Plus API (русский ежедневный прогноз), модал с сеткой знаков, кэш `localStorage` v2 на 24 ч + утренний refresh, локальный русский резерв |
-| Настройки | ✅ | Знак зодиака, RSS (до 8), прозрачность, always-on-top, угол экрана, источник сообщений; JSON в `userData` |
+| Настройки | ✅ | Знак зодиака, город погоды, RSS (до 8), прозрачность, always-on-top, угол экрана, источник сообщений; JSON в `userData` |
 | Безопасность | ✅ / ⚠️ | `contextIsolation`, `webPreferences.sandbox`, preload-мост с белым списком IPC, проверка URL, CSP. В лаунчерах для restricted/VDI-сессий Chromium запускается с `--no-sandbox` — это компромисс, см. README |
 
 ### Проверка в этом окружении
@@ -85,6 +86,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
 - UI проверен при точном viewport 380×750: `mainScrollHeight === clientHeight`, горизонтального/вертикального переполнения нет;
 - модал гороскопа проверен: переключение Овен/Лев переключает текст и сохраняет знак;
 - **реальный Electron-запуск проверен**: окно создаётся, RSS и гороскоп загружаются (см. `docs/real-app.png`); `npm run dev` работает;
+- Open-Meteo проверен: геокодинг «Казань» и прогноз для Москвы отдают текущую температуру, 48 часовых точек и 2 дня;
 - `electron-builder --dir --win` — успешно, артефакт `dist/win-unpacked/Pulse Overlay.exe`, `app.asar` ≈ 1.6 МБ.
 
 Для запуска в этой конкретной сессии пришлось обойти две инфраструктурные проблемы: `ELECTRON_RUN_AS_NODE=1` и недоступный для записи старый профиль Chromium. Профиль теперь портативный (`pulse-profile`), а лаунчеры добавляют `--no-sandbox`; без этого Electron падал до `app.whenReady()`.
@@ -135,6 +137,7 @@ npm run refs          # обновить ./references (git clone → tarball fal
 │   │   ├── tray.ts             # меню трея
 │   │   ├── settings.ts         # JSON-хранилище + валидация
 │   │   ├── news.ts             # загрузка/парсинг RSS в main
+│   │   ├── weather.ts          # Open-Meteo: прогноз и геокодинг города
 │   │   ├── horoscope.ts        # запрос Horoscope API
 │   │   ├── webSessions.ts      # окна входа, cookies, Notification-мост
 │   │   ├── integrations.ts     # capability probe без утечки секретов
@@ -146,11 +149,11 @@ npm run refs          # обновить ./references (git clone → tarball fal
 │       ├── index.html
 │       └── src/
 │           ├── App.tsx
-│           ├── components/     # Header, MessengerWidget, NewsWidget, HoroscopeWidget, HoroscopeModal, SettingsModal, WebConnections
-│           ├── hooks/          # useNews, useHoroscope, useMessengerFeed
+│           ├── components/     # Header, MessengerWidget, NewsWidget, WeatherWidget, HoroscopeWidget, HoroscopeModal, SettingsModal, WebConnections
+│           ├── hooks/          # useNews, useWeather, useHoroscope, useMessengerFeed
 │           ├── services/       # notificationService.ts (demo/web/system/matrix)
 │           ├── data/           # fallback-гороскопы
-│           ├── utils/          # форматирование, источник гороскопа
+│           ├── utils/          # форматирование, источник гороскопа, погодные коды/осадки
 │           └── styles/global.css
 ├── references/                 # shallow snapshots, в .gitignore
 ├── electron.vite.config.ts
@@ -194,11 +197,19 @@ npm run refs          # обновить ./references (git clone → tarball fal
   "corner": "top-right",
   "messengerSource": "demo",
   "hiddenMessengers": [],
-  "hiddenSections": []
+  "hiddenSections": [],
+  "weatherLocation": {
+    "name": "Москва",
+    "latitude": 55.7558,
+    "longitude": 37.6173,
+    "country": "Россия",
+    "admin1": "Москва",
+    "timezone": "Europe/Moscow"
+  }
 }
 ```
 
-Допустимые значения: `opacity` — 0.55…1, `corner` — `top-left | top-right | bottom-left | bottom-right`, `messengerSource` — `demo | web | system | matrix`, `hiddenMessengers` — массив из `max | telegram | vk | whatsapp`, `hiddenSections` — массив из `messengers | news | horoscope`. Запись атомарная (temp + rename), значения нормализуются в main-процессе. Свёрнутость полосы вкладок хранится отдельно в `localStorage` (`pulse:messenger-tabs-collapsed`).
+Допустимые значения: `opacity` — 0.55…1, `corner` — `top-left | top-right | bottom-left | bottom-right`, `messengerSource` — `demo | web | system | matrix`, `hiddenMessengers` — массив из `max | telegram | vk | whatsapp`, `hiddenSections` — массив из `messengers | news | weather | horoscope`. Запись атомарная (temp + rename), значения нормализуются в main-процессе. Свёрнутость полосы вкладок хранится отдельно в `localStorage` (`pulse:messenger-tabs-collapsed`).
 
 ---
 
@@ -217,6 +228,18 @@ npm run refs          # обновить ./references (git clone → tarball fal
 - The Guardian World — `https://www.theguardian.com/world/rss`
 
 Автообновление — каждые 15 минут (`NEWS_REFRESH_MS` в `src/shared/defaults.ts`), плюс кнопка ручного обновления.
+
+### Погода
+
+Блок использует **Open-Meteo** — бесплатный API без ключа:
+
+- текущая температура и «ощущается как»;
+- состояние по WMO-коду (ясно, пасмурно, снег, дождь, гроза);
+- ветер, влажность, максимум/минимум на день;
+- ближайшее окно осадков в формате «Слабый снег с 17:00 до 18:00»;
+- кэш в `localStorage` на 10 минут.
+
+Город выбирается в **Настройки → Погода**: поиск идёт через Open-Meteo Geocoding, результаты показывают регион и страну. По умолчанию — Москва. Запросы выполняются в main-процессе, координаты валидируются.
 
 ### Гороскоп
 
