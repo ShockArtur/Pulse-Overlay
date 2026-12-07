@@ -276,7 +276,7 @@ export function createMainWindow(settings: Settings): BrowserWindow {
     skipTaskbar: false,
     hasShadow: false,
     autoHideMenuBar: true,
-    roundedCorners: true,
+    roundedCorners: false,
     title: 'Pulse Overlay',
     ...(existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {
