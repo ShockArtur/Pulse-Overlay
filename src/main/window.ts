@@ -8,6 +8,35 @@ import type { Corner, Settings } from '../shared/types'
 
 const EDGE_MARGIN = 16
 const MIN_CONTENT_HEIGHT = 200
+const WINDOW_CORNER_RADIUS = 24
+
+function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): void {
+  if (win.isDestroyed()) return
+  const { width, height } = win.getBounds()
+  if (width <= radius * 2 || height <= radius * 2) return
+
+  const rects: Rectangle[] = []
+  for (let y = 0; y < radius; y += 1) {
+    const dy = radius - y - 0.5
+    const inset = Math.max(0, Math.round(radius - Math.sqrt(radius * radius - dy * dy)))
+    rects.push({ x: inset, y, width: Math.max(1, width - inset * 2), height: 1 })
+  }
+
+  rects.push({ x: 0, y: radius, width, height: height - radius * 2 })
+
+  for (let i = 0; i < radius; i += 1) {
+    const y = height - radius + i
+    const dy = i + 0.5
+    const inset = Math.max(0, Math.round(radius - Math.sqrt(radius * radius - dy * dy)))
+    rects.push({ x: inset, y, width: Math.max(1, width - inset * 2), height: 1 })
+  }
+
+  try {
+    win.setShape(rects)
+  } catch (error) {
+    console.warn('[window] setShape не поддерживается платформой:', error)
+  }
+}
 
 let mainWindow: BrowserWindow | null = null
 let quitting = false
@@ -88,6 +117,7 @@ export function resizeWindowToContent(contentHeight: number): void {
     width: current.width,
     height: target
   })
+  applyRoundedShape(mainWindow)
 }
 
 export function showMainWindow(): void {
@@ -260,6 +290,11 @@ export function createMainWindow(settings: Settings): BrowserWindow {
   mainWindow = window
   currentOpacity = settings.opacity
   hovered = false
+  applyRoundedShape(window)
+
+  window.on('resize', () => {
+    applyRoundedShape(window)
+  })
 
   window.setMenuBarVisibility(false)
   window.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver')
