@@ -192,7 +192,17 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
     setSaving(true)
     setError(null)
     try {
-      const saved = await window.widgetApi.settings.save({ ...draft, rssFeeds: parsed.feeds })
+      const saved = await window.widgetApi.settings.save({
+        rssFeeds: parsed.feeds,
+        zodiacSign: draft.zodiacSign,
+        opacity: draft.opacity,
+        alwaysOnTop: draft.alwaysOnTop,
+        corner: draft.corner,
+        messengerSource: draft.messengerSource,
+        hiddenMessengers: draft.hiddenMessengers,
+        hiddenSections: draft.hiddenSections,
+        weatherLocation: draft.weatherLocation
+      })
       setSaving(false)
       onSaved(saved)
       onClose()

@@ -36,7 +36,7 @@ export function HoroscopeWidget({
         icon={<Sparkles size={14} />}
         title="Гороскоп"
         meta={
-          <span className="truncate text-[9px] text-slate-600">
+          <span className="truncate text-[10px] text-slate-400">
             {meta.label} · {data ? formatDateKey(data.date) : meta.dates}
           </span>
         }
@@ -79,13 +79,13 @@ export function HoroscopeWidget({
             </span>
           </div>
           <div className="min-w-0 flex-1">
-            <p className="select-text line-clamp-3 text-[10px] leading-[1.45] text-slate-400">
+            <p className="select-text line-clamp-3 text-[10.5px] leading-[1.45] text-slate-300">
               {data.text}
             </p>
             <button
               type="button"
               onClick={() => setDetailOpen(true)}
-              className="mt-1 flex items-center gap-0.5 text-[9px] font-medium text-violet-300/70 transition hover:text-violet-200"
+              className="mt-1 flex items-center gap-0.5 text-[10px] font-medium text-violet-300/85 transition hover:text-violet-200"
               aria-haspopup="dialog"
             >
               Читать
@@ -95,7 +95,7 @@ export function HoroscopeWidget({
         </div>
       ) : null}
 
-      <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-white/[0.055] pt-1.5 text-[8.5px] text-slate-600">
+      <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-white/[0.055] pt-1.5 text-[9.5px] text-slate-400">
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             className={`size-1 rounded-full ${

@@ -3,6 +3,7 @@ import type { WeatherData, WeatherLocation } from '../../../shared/types'
 
 const CACHE_PREFIX = 'pulse:weather:v1:'
 const CACHE_TTL_MS = 10 * 60 * 1000
+const WEATHER_REFRESH_MS = 15 * 60 * 1000
 
 function cacheKey(location: WeatherLocation): string {
   return `${CACHE_PREFIX}${location.latitude.toFixed(3)},${location.longitude.toFixed(3)}`
@@ -49,22 +50,29 @@ export interface WeatherState {
 }
 
 export function useWeather(location: WeatherLocation): WeatherState {
-  const cached = readCache(location)
-  const [data, setData] = useState<WeatherData | null>(cached)
-  const [loading, setLoading] = useState(!cached)
+  const [data, setData] = useState<WeatherData | null>(() => readCache(location))
+  const [loading, setLoading] = useState(() => !readCache(location))
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const requestId = useRef(0)
 
   const load = useCallback(
     async (force = false) => {
+      const local = readCache(location)
+      if (!force && local) {
+        setData(local)
+        setLoading(false)
+        setRefreshing(false)
+        setError(null)
+        return
+      }
+
       const id = requestId.current + 1
       requestId.current = id
-      const local = readCache(location)
       if (!force) {
-        setData(local)
-        setLoading(!local)
-        setRefreshing(Boolean(local))
+        setData(null)
+        setLoading(true)
+        setRefreshing(false)
       } else {
         setRefreshing(true)
       }
@@ -90,6 +98,8 @@ export function useWeather(location: WeatherLocation): WeatherState {
 
   useEffect(() => {
     void load()
+    const timer = window.setInterval(() => void load(true), WEATHER_REFRESH_MS)
+    return () => window.clearInterval(timer)
   }, [load])
 
   return {

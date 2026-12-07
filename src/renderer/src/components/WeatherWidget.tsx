@@ -29,7 +29,7 @@ export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Ele
         icon={<CloudSun size={14} />}
         title="Погода"
         meta={
-          <span className="truncate text-[9px] text-slate-600">
+          <span className="truncate text-[10px] text-slate-400">
             {location.name}
             {data ? ` · ${formatRelative(data.fetchedAt)}` : ' · Open-Meteo'}
           </span>
@@ -85,7 +85,7 @@ export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Ele
         </div>
       ) : (
         <div className="mt-2">
-          <p className="text-[9px] text-slate-500">
+          <p className="text-[10px] text-slate-400">
             Ощущается как {formatTemperature(data.current.apparentTemperature)}
           </p>
           <div className="mt-0.5 flex items-start gap-2.5">
@@ -93,22 +93,22 @@ export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Ele
               {formatTemperature(data.current.temperature)}
             </span>
             <div className="min-w-0 pt-1">
-              <p className="text-[13px] font-medium text-slate-200">
+              <p className="text-[13px] font-medium text-slate-100">
                 {weatherLabel(data.current.weatherCode)}
               </p>
-              <p className="mt-1 line-clamp-2 text-[9.5px] leading-snug text-cyan-100/75">
+              <p className="mt-1 line-clamp-2 text-[10px] leading-snug text-cyan-100/80">
                 {precipitation}
               </p>
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.055] pt-1.5 text-[8.5px] text-slate-600">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/[0.055] pt-1.5 text-[9.5px] text-slate-400">
             <span className="flex items-center gap-1">
-              <Wind size={9} />
+              <Wind size={10} />
               {Math.round(data.current.windSpeed)} м/с
             </span>
             <span className="flex items-center gap-1">
-              <Droplets size={9} />
+              <Droplets size={10} />
               {Math.round(data.current.humidity)}%
             </span>
             {today ? (
@@ -118,20 +118,20 @@ export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Ele
             ) : null}
           </div>
 
-          <div className="mt-1 flex items-center justify-between gap-2 text-[8.5px] text-slate-600">
+          <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-slate-400">
             <button
               type="button"
               onClick={() => {
                 void window.widgetApi.app.openExternal('https://open-meteo.com/')
               }}
-              className="underline decoration-slate-600/50 underline-offset-2 transition hover:text-cyan-300"
+              className="underline decoration-slate-500/60 underline-offset-2 transition hover:text-cyan-300"
               title="Источник данных: Open-Meteo"
             >
               Open-Meteo
             </button>
             <span className="flex items-center gap-1.5">
               {loading || refreshing ? <span>обновление…</span> : null}
-              {error && data ? <span className="text-amber-200/55">нет свежих данных</span> : null}
+              {error && data ? <span className="text-amber-200/75">нет свежих данных</span> : null}
             </span>
           </div>
         </div>

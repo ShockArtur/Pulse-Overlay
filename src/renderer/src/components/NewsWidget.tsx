@@ -35,11 +35,11 @@ export function NewsWidget({ feeds, onHide }: NewsWidgetProps): JSX.Element {
         title="Новости"
         meta={
           fetchedAt ? (
-            <span className="truncate text-[9px] text-slate-600">
+            <span className="truncate text-[10px] text-slate-400">
               обновлено {formatRelative(fetchedAt)}
             </span>
           ) : (
-            <span className="text-[9px] text-slate-600">RSS · каждые 15 минут</span>
+            <span className="text-[10px] text-slate-400">RSS · каждые 15 минут</span>
           )
         }
         action={
@@ -97,22 +97,22 @@ export function NewsWidget({ feeds, onHide }: NewsWidgetProps): JSX.Element {
               className="group flex items-start gap-2 py-1 outline-none"
               title={item.title}
             >
-              <span className="mt-0.5 w-3 shrink-0 font-mono text-[9px] tabular-nums text-slate-700">
+              <span className="mt-0.5 w-3.5 shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
                 {String(index + 1).padStart(2, '0')}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-1 text-[10px] font-medium leading-[1.4] text-slate-300 transition group-hover:text-white">
+                <p className="line-clamp-1 text-[11px] font-medium leading-[1.4] text-slate-200 transition group-hover:text-white">
                   {item.title}
                 </p>
-                <p className="mt-0.5 flex items-center gap-1.5 text-[8.5px] text-slate-600">
+                <p className="mt-0.5 flex items-center gap-1.5 text-[9.5px] text-slate-400">
                   <span className="max-w-[150px] truncate">{item.source}</span>
-                  <span className="size-0.5 rounded-full bg-slate-700" />
+                  <span className="size-0.5 rounded-full bg-slate-500" />
                   <span>{formatRelative(item.publishedAt)}</span>
                 </p>
               </div>
               <ExternalLink
                 size={11}
-                className="mt-0.5 shrink-0 text-slate-700 transition group-hover:text-cyan-300"
+                className="mt-0.5 shrink-0 text-slate-500 transition group-hover:text-cyan-300"
               />
             </a>
           ))}

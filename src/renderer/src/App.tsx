@@ -20,7 +20,7 @@ import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
 import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
-import { formatClock, formatHotkey } from './utils/format'
+import { formatHotkey } from './utils/format'
 
 const hasBridge = typeof window !== 'undefined' && typeof window.widgetApi !== 'undefined'
 
@@ -42,7 +42,6 @@ export default function App(): JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [clock, setClock] = useState(() => formatClock())
   const [reloadToken, setReloadToken] = useState(0)
   const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
   const [dragOverSection, setDragOverSection] = useState<WidgetSection | null>(null)
@@ -51,11 +50,7 @@ export default function App(): JSX.Element {
   const contentRef = useRef<HTMLDivElement>(null)
   const dockRef = useRef<HTMLDivElement>(null)
   const footerRef = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setClock(formatClock()), 15_000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const lastSentHeightRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (!hasBridge) return
@@ -96,6 +91,16 @@ export default function App(): JSX.Element {
     const saved = await window.widgetApi.settings.save({ zodiacSign: sign })
     setSettings(saved)
   }, [])
+
+  const toggleAlwaysOnTop = useCallback(async () => {
+    if (!settings) return
+    try {
+      const saved = await window.widgetApi.settings.save({ alwaysOnTop: !settings.alwaysOnTop })
+      setSettings(saved)
+    } catch (error) {
+      console.warn('Failed to toggle alwaysOnTop:', error)
+    }
+  }, [settings])
 
   const hideSection = useCallback(
     async (section: WidgetSection) => {
@@ -146,24 +151,32 @@ export default function App(): JSX.Element {
 
   const measureAndResize = useCallback(() => {
     if (!hasBridge) return
+    let targetHeight: number
     if (settingsOpen) {
-      void window.widgetApi.window.setContentHeight(WINDOW_HEIGHT)
+      targetHeight = WINDOW_HEIGHT
+    } else {
+      const content = contentRef.current
+      const main = mainRef.current
+      if (!content || !main) return
+      const mainStyle = window.getComputedStyle(main)
+      const padding =
+        (Number.parseFloat(mainStyle.paddingTop) || 0) +
+        (Number.parseFloat(mainStyle.paddingBottom) || 0)
+      targetHeight =
+        (headerRef.current?.offsetHeight ?? 0) +
+        (footerRef.current?.offsetHeight ?? 0) +
+        (dockRef.current?.offsetHeight ?? 0) +
+        content.offsetHeight +
+        padding
+    }
+    if (
+      lastSentHeightRef.current !== null &&
+      Math.abs(lastSentHeightRef.current - targetHeight) < 2
+    ) {
       return
     }
-    const content = contentRef.current
-    const main = mainRef.current
-    if (!content || !main) return
-    const mainStyle = window.getComputedStyle(main)
-    const padding =
-      (Number.parseFloat(mainStyle.paddingTop) || 0) +
-      (Number.parseFloat(mainStyle.paddingBottom) || 0)
-    const height =
-      (headerRef.current?.offsetHeight ?? 0) +
-      (footerRef.current?.offsetHeight ?? 0) +
-      (dockRef.current?.offsetHeight ?? 0) +
-      content.offsetHeight +
-      padding
-    void window.widgetApi.window.setContentHeight(height)
+    lastSentHeightRef.current = targetHeight
+    void window.widgetApi.window.setContentHeight(targetHeight)
   }, [settingsOpen])
 
   useLayoutEffect(() => {
@@ -292,7 +305,11 @@ export default function App(): JSX.Element {
       }}
     >
       <div ref={headerRef} className="relative z-10 shrink-0">
-        <Header clock={clock} alwaysOnTop={settings.alwaysOnTop} onOpenSettings={openSettings} />
+        <Header
+          alwaysOnTop={settings.alwaysOnTop}
+          onToggleAlwaysOnTop={() => void toggleAlwaysOnTop()}
+          onOpenSettings={openSettings}
+        />
       </div>
 
       <main
@@ -376,7 +393,7 @@ export default function App(): JSX.Element {
           ref={dockRef}
           className="relative z-10 flex h-7 shrink-0 items-center gap-1.5 border-t border-white/[0.045] px-4"
         >
-          <span className="mr-1 text-[7.5px] uppercase tracking-[0.14em] text-slate-700">
+          <span className="mr-1 text-[9px] uppercase tracking-[0.12em] text-slate-500">
             скрыто
           </span>
           {hiddenOrder.map((section) => {
@@ -388,7 +405,7 @@ export default function App(): JSX.Element {
                 onClick={() => void showSection(section)}
                 title={`Показать: ${SECTION_LABELS[section]}`}
                 aria-label={`Показать блок ${SECTION_LABELS[section]}`}
-                className="flex size-5 items-center justify-center rounded-md border border-white/[0.07] bg-white/[0.025] text-slate-500 transition hover:border-cyan-300/25 hover:bg-cyan-300/[0.08] hover:text-cyan-200"
+                className="flex size-5 items-center justify-center rounded-md border border-white/[0.07] bg-white/[0.025] text-slate-400 transition hover:border-cyan-300/25 hover:bg-cyan-300/[0.08] hover:text-cyan-200"
               >
                 <Icon size={11} />
               </button>
@@ -399,15 +416,15 @@ export default function App(): JSX.Element {
 
       <footer
         ref={footerRef}
-        className="relative z-10 flex h-5 shrink-0 items-center justify-between border-t border-white/[0.055] px-4 text-[8px] text-slate-600"
+        className="relative z-10 flex h-5 shrink-0 items-center justify-between border-t border-white/[0.055] px-4 text-[9.5px] text-slate-400"
       >
         <span className="flex items-center gap-1.5">
           <span className="size-1 rounded-full bg-emerald-300/80 shadow-[0_0_6px_rgba(110,231,183,0.5)]" />
           {settings.alwaysOnTop ? 'always on top' : 'windowed'}
-          <span className="text-slate-700">·</span>
+          <span className="text-slate-600">·</span>
           <span>local-first</span>
         </span>
-        <span className="font-mono tracking-wide text-slate-500">{formatHotkey(HOTKEY)}</span>
+        <span className="font-mono tracking-wide text-slate-400">{formatHotkey(HOTKEY)}</span>
       </footer>
 
       {settingsOpen ? (

@@ -29,6 +29,7 @@ export interface IncomingMessage {
 
 export interface MessengerFeed {
   meta: MessengerMeta
+  opened: boolean
   unread: number
   messages: IncomingMessage[]
 }
@@ -243,9 +244,11 @@ class NotificationService {
   private applyWebStates(states: WebSessionState[]): void {
     const messages: IncomingMessage[] = []
     const unread: Partial<Record<MessengerId, number>> = {}
+    const opened: Partial<Record<MessengerId, boolean>> = {}
 
     for (const state of states) {
       unread[state.id] = state.unread
+      opened[state.id] = state.opened
       for (const message of state.messages) {
         messages.push({
           id: message.id,
@@ -266,7 +269,8 @@ class NotificationService {
         MESSENGER_SOURCE_LABELS.web,
         null,
         false,
-        unread
+        unread,
+        opened
       )
     )
   }
@@ -304,7 +308,8 @@ class NotificationService {
     sourceLabel: string,
     warning: string | null,
     connecting: boolean,
-    unreadOverride?: Partial<Record<MessengerId, number>>
+    unreadOverride?: Partial<Record<MessengerId, number>>,
+    openedOverride?: Partial<Record<MessengerId, boolean>>
   ): MessengerSnapshot {
     const feeds = MESSENGER_META.map((meta) => {
       const feedMessages = sortNewestFirst(
@@ -312,6 +317,7 @@ class NotificationService {
       ).slice(0, 3)
       return {
         meta,
+        opened: openedOverride?.[meta.id] ?? false,
         messages: feedMessages,
         unread:
           unreadOverride?.[meta.id] ??

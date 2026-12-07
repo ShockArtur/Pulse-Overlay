@@ -60,7 +60,6 @@ a {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 12%),
     0 24px 64px rgb(0 0 0 / 55%);
-  backdrop-filter: blur(30px) saturate(150%);
 }
 
 .widget-shell::before {

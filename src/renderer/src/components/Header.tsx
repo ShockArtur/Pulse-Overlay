@@ -1,13 +1,26 @@
+import { useEffect, useState } from 'react'
 import type { JSX } from 'react'
 import { Activity, Minus, Pin, Settings2, X } from 'lucide-react'
+import { formatClock } from '../utils/format'
 
 interface HeaderProps {
-  clock: string
   alwaysOnTop: boolean
+  onToggleAlwaysOnTop: () => void
   onOpenSettings: () => void
 }
 
-export function Header({ clock, alwaysOnTop, onOpenSettings }: HeaderProps): JSX.Element {
+export function Header({
+  alwaysOnTop,
+  onToggleAlwaysOnTop,
+  onOpenSettings
+}: HeaderProps): JSX.Element {
+  const [clock, setClock] = useState(() => formatClock())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(formatClock()), 15_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   const hideWindow = (): void => {
     void window.widgetApi.window.hide()
   }
@@ -37,13 +50,19 @@ export function Header({ clock, alwaysOnTop, onOpenSettings }: HeaderProps): JSX
       </div>
 
       <div className="no-drag flex items-center gap-1">
-        <span className="mr-1 font-mono text-[11px] tabular-nums text-slate-400">{clock}</span>
-        <div
-          className="flex size-7 items-center justify-center rounded-lg text-cyan-300/80"
-          title={alwaysOnTop ? 'Поверх всех окон' : 'Поверх окон отключено'}
+        <span className="mr-1 font-mono text-[11px] tabular-nums text-slate-300">{clock}</span>
+        <button
+          type="button"
+          onClick={onToggleAlwaysOnTop}
+          aria-pressed={alwaysOnTop}
+          className={`flex size-7 items-center justify-center rounded-lg transition hover:bg-white/[0.07] active:scale-95 ${
+            alwaysOnTop ? 'text-cyan-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+          title={alwaysOnTop ? 'Поверх всех окон (вкл)' : 'Поверх всех окон (выкл)'}
+          aria-label="Переключить режим поверх всех окон"
         >
-          <Pin size={13} className={alwaysOnTop ? 'fill-cyan-300/20' : 'opacity-40'} />
-        </div>
+          <Pin size={13} className={alwaysOnTop ? 'fill-cyan-300/20' : 'opacity-60'} />
+        </button>
         <button
           type="button"
           onClick={onOpenSettings}

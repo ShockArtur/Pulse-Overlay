@@ -130,11 +130,14 @@ async function bootstrap(): Promise<void> {
   }
 
   if (settings.messengerSource === 'web' && settings.enabledWebSessions.length > 0) {
-    for (const id of settings.enabledWebSessions) {
-      void openWebSession(id, { background: true }).catch((error: unknown) => {
-        console.warn(`[web:${id}] auto-restore failed:`, error)
-      })
-    }
+    settings.enabledWebSessions.forEach((id, index) => {
+      setTimeout(() => {
+        if (getMainWindow()?.isDestroyed()) return
+        void openWebSession(id, { background: true }).catch((error: unknown) => {
+          console.warn(`[web:${id}] auto-restore failed:`, error)
+        })
+      }, 1500 * (index + 1))
+    })
   }
 
   const registerShortcut = (accelerator: string, handler: () => void): void => {

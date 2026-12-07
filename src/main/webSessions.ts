@@ -239,11 +239,12 @@ async function flushSession(ses: Electron.Session): Promise<void> {
   }
 }
 
-/** Persist cookies, localStorage and IndexedDB before the process exits. */
+/** Persist cookies, localStorage and IndexedDB for active sessions before exit. */
 export async function flushWebSessions(): Promise<void> {
-  const flushes = WEB_SERVICES.map((id) =>
-    flushSession(session.fromPartition(WEB_SERVICE_META[id].partition))
-  )
+  if (runtimes.size === 0) return
+  const flushes = Array.from(runtimes.values())
+    .filter((runtime) => !runtime.window.isDestroyed())
+    .map((runtime) => flushSession(runtime.window.webContents.session))
   await Promise.race([
     Promise.allSettled(flushes),
     new Promise<void>((resolve) => setTimeout(resolve, 2500))
