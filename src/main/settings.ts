@@ -48,6 +48,24 @@ function isOneOf<T extends readonly string[]>(values: T, value: unknown): value 
   return typeof value === 'string' && (values as readonly string[]).includes(value)
 }
 
+function normalizeWindowPosition(
+  value: unknown,
+  fallback: Settings['windowPosition']
+): Settings['windowPosition'] {
+  if (value === null) return null
+  if (!value || typeof value !== 'object') return fallback ?? null
+  const candidate = value as Record<string, unknown>
+  if (
+    typeof candidate.x === 'number' &&
+    typeof candidate.y === 'number' &&
+    Number.isFinite(candidate.x) &&
+    Number.isFinite(candidate.y)
+  ) {
+    return { x: Math.round(candidate.x), y: Math.round(candidate.y) }
+  }
+  return fallback ?? null
+}
+
 export function normalizeSettings(input: unknown, base: Settings): Settings {
   const candidate = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
   const rawOpacity = typeof candidate.opacity === 'number' ? candidate.opacity : base.opacity
@@ -69,6 +87,7 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
     alwaysOnTop:
       typeof candidate.alwaysOnTop === 'boolean' ? candidate.alwaysOnTop : base.alwaysOnTop,
     corner: isOneOf(CORNERS, candidate.corner) ? (candidate.corner as Corner) : base.corner,
+    windowPosition: normalizeWindowPosition(candidate.windowPosition, base.windowPosition),
     messengerSource: isOneOf(MESSENGER_SOURCES, candidate.messengerSource)
       ? (candidate.messengerSource as MessengerSource)
       : base.messengerSource,
@@ -118,6 +137,7 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
 export class SettingsStore {
   private readonly filePath: string
   private settings: Settings = createDefaultSettings()
+  private writeQueue: Promise<unknown> = Promise.resolve()
 
   constructor() {
     this.filePath = join(app.getPath('userData'), 'settings.json')
@@ -144,23 +164,31 @@ export class SettingsStore {
     return this.get()
   }
 
-  async save(patch: unknown): Promise<Settings> {
-    const next = normalizeSettings(patch, this.settings)
-    await this.write(next)
-    this.settings = next
-    return this.get()
+  save(patch: unknown): Promise<Settings> {
+    const task = this.writeQueue.then(async () => {
+      const next = normalizeSettings(patch, this.settings)
+      await this.write(next)
+      this.settings = next
+      return this.get()
+    })
+    this.writeQueue = task.catch(() => undefined)
+    return task
   }
 
-  async reset(): Promise<Settings> {
-    const next = createDefaultSettings()
-    await this.write(next)
-    this.settings = next
-    return this.get()
+  reset(): Promise<Settings> {
+    const task = this.writeQueue.then(async () => {
+      const next = createDefaultSettings()
+      await this.write(next)
+      this.settings = next
+      return this.get()
+    })
+    this.writeQueue = task.catch(() => undefined)
+    return task
   }
 
   private async write(settings: Settings): Promise<void> {
     await mkdir(dirname(this.filePath), { recursive: true })
-    const temporaryPath = `${this.filePath}.${process.pid}.tmp`
+    const temporaryPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`
     await writeFile(temporaryPath, `${JSON.stringify(settings, null, 2)}\n`, 'utf8')
     try {
       await rename(temporaryPath, this.filePath)

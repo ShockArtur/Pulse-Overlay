@@ -1,10 +1,9 @@
 import { app, dialog, globalShortcut, Menu } from 'electron'
 import {
   copyFileSync,
+  cpSync,
   existsSync,
-  mkdirSync,
-  unlinkSync,
-  writeFileSync
+  mkdirSync
 } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
@@ -41,43 +40,39 @@ if (!app || typeof app.setName !== 'function') {
 
 app.setName('Pulse Overlay')
 
-// Keep Chromium's profile separate from the legacy directory. A crash can
-// leave that profile with stale locks, after which Electron dies before
-// `app.whenReady()` with 0xC0000005 / 0x80000003.
-//
-// Prefer a portable profile next to the app (writable in this setup). If the
-// app is installed under Program Files, fall back to LocalAppData.
+// Store Chromium's profile in LocalAppData so `npm run pack` / updates to
+// `dist/win-unpacked` never wipe user settings or logged-in web sessions.
+// Use a local `pulse-profile` only when explicitly requested via `.portable`
+// marker next to the executable or `PULSE_PORTABLE=1`.
 const legacyUserData = join(app.getPath('appData'), 'Pulse Overlay')
 const localProfileBase =
   process.platform === 'win32' && process.env.LOCALAPPDATA
     ? join(process.env.LOCALAPPDATA, 'PulseOverlay')
     : legacyUserData
-const portableProfile = join(
-  app.isPackaged ? dirname(process.execPath) : process.cwd(),
-  'pulse-profile'
-)
+const appBaseDir = app.isPackaged ? dirname(process.execPath) : process.cwd()
+const portableProfile = join(appBaseDir, 'pulse-profile')
+const usePortable =
+  process.env['PULSE_PORTABLE'] === '1' || existsSync(join(appBaseDir, '.portable'))
 
-function canWriteDirectory(directory: string): boolean {
-  try {
-    mkdirSync(directory, { recursive: true })
-    const probe = join(directory, `.write-${process.pid}`)
-    writeFileSync(probe, 'ok', 'utf8')
-    unlinkSync(probe)
-    return true
-  } catch {
-    return false
-  }
-}
-
-const isolatedUserData = canWriteDirectory(portableProfile)
+const isolatedUserData = usePortable
   ? portableProfile
   : join(localProfileBase, 'profile-v1')
 const legacySettings = join(legacyUserData, 'settings.json')
+const portableSettings = join(portableProfile, 'settings.json')
 const isolatedSettings = join(isolatedUserData, 'settings.json')
 try {
   mkdirSync(isolatedUserData, { recursive: true })
-  if (existsSync(legacySettings) && !existsSync(isolatedSettings)) {
-    copyFileSync(legacySettings, isolatedSettings)
+  if (!usePortable) {
+    if (existsSync(portableSettings) && !existsSync(isolatedSettings)) {
+      copyFileSync(portableSettings, isolatedSettings)
+    } else if (existsSync(legacySettings) && !existsSync(isolatedSettings)) {
+      copyFileSync(legacySettings, isolatedSettings)
+    }
+    const portablePartitions = join(portableProfile, 'Partitions')
+    const isolatedPartitions = join(isolatedUserData, 'Partitions')
+    if (existsSync(portablePartitions) && !existsSync(isolatedPartitions)) {
+      cpSync(portablePartitions, isolatedPartitions, { recursive: true })
+    }
   }
 } catch (error) {
   console.warn('[startup] Не удалось подготовить изолированный профиль:', error)
@@ -115,7 +110,11 @@ async function bootstrap(): Promise<void> {
 
   const store = new SettingsStore()
   let settings = await store.load()
-  const window = createMainWindow(settings)
+  const window = createMainWindow(settings, (position) => {
+    void store.save({ windowPosition: position }).catch((error: unknown) => {
+      console.warn('[window] save position failed:', error)
+    })
+  })
 
   registerIpcHandlers(store)
   createAppTray(window, store, quitApplication)

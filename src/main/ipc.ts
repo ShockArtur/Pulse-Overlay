@@ -52,7 +52,13 @@ export function registerIpcHandlers(store: SettingsStore): void {
 
   handle('settings:save', async (_event, rawPatch) => {
     const before = store.get()
-    const next = await store.save(rawPatch)
+    const cornerChanged =
+      Boolean(rawPatch && typeof rawPatch === 'object' && 'corner' in rawPatch) &&
+      (rawPatch as { corner?: unknown }).corner !== before.corner
+    const patch = cornerChanged
+      ? { ...(rawPatch as Record<string, unknown>), windowPosition: null }
+      : rawPatch
+    const next = await store.save(patch)
     applyWindowSettings(next, before.corner !== next.corner)
 
     if (next.messengerSource === 'web' && before.messengerSource !== 'web') {
@@ -128,11 +134,13 @@ export function registerIpcHandlers(store: SettingsStore): void {
     getMainWindow()?.hide()
   })
 
-  handle('window:reset-position', (_event, rawCorner) => {
+  handle('window:reset-position', async (_event, rawCorner) => {
     if (typeof rawCorner !== 'string' || !CORNERS.includes(rawCorner as Corner)) {
       throw new Error('Некорректное положение окна')
     }
-    resetWindowPosition(rawCorner as Corner)
+    const corner = rawCorner as Corner
+    resetWindowPosition(corner)
+    await store.save({ corner, windowPosition: null })
   })
 
   handle('window:set-content-height', (_event, rawHeight) => {

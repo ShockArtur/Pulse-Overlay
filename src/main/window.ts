@@ -248,9 +248,16 @@ export async function openExternalSafely(rawUrl: string): Promise<void> {
   openSourceWindow(url)
 }
 
-export function createMainWindow(settings: Settings): BrowserWindow {
+export function createMainWindow(
+  settings: Settings,
+  onPositionChange?: (position: { x: number; y: number }) => void
+): BrowserWindow {
   const display = cursorDisplay()
-  const bounds = computeBounds(settings.corner, display.workArea)
+  const defaultBounds = computeBounds(settings.corner, display.workArea)
+  const savedBounds = settings.windowPosition
+    ? { ...defaultBounds, x: settings.windowPosition.x, y: settings.windowPosition.y }
+    : null
+  const bounds = savedBounds && hasVisibleArea(savedBounds) ? savedBounds : defaultBounds
   const iconPath = resourcePath('icon.png')
   const preloadPath = join(__dirname, '../preload/index.js')
 
@@ -337,7 +344,22 @@ export function createMainWindow(settings: Settings): BrowserWindow {
     }
   })
 
+  let moveSaveTimer: ReturnType<typeof setTimeout> | null = null
+  window.on('moved', () => {
+    if (!onPositionChange || window.isDestroyed()) return
+    if (moveSaveTimer) clearTimeout(moveSaveTimer)
+    moveSaveTimer = setTimeout(() => {
+      if (window.isDestroyed()) return
+      const { x, y } = window.getBounds()
+      onPositionChange({ x, y })
+    }, 350)
+  })
+
   window.on('closed', () => {
+    if (moveSaveTimer) {
+      clearTimeout(moveSaveTimer)
+      moveSaveTimer = null
+    }
     if (mainWindow === window) {
       mainWindow = null
       // Service windows may still exist; closing the widget must quit the app.

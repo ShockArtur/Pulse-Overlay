@@ -152,10 +152,15 @@ export async function openWebSession(
   })
 
   window.webContents.on('did-finish-load', () => {
+    void flushSession(window.webContents.session)
     if (background) return
     if (window.isVisible()) return
     window.show()
     sendUpdate()
+  })
+
+  window.on('blur', () => {
+    void flushSession(window.webContents.session)
   })
 
   window.on('ready-to-show', () => {

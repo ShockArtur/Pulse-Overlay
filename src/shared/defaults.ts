@@ -94,6 +94,7 @@ export function createDefaultSettings(): Settings {
     opacity: 0.92,
     alwaysOnTop: true,
     corner: 'top-right',
+    windowPosition: null,
     messengerSource: 'demo',
     hiddenMessengers: [],
     enabledWebSessions: [],

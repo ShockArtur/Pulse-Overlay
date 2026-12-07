@@ -108,6 +108,8 @@ export interface Settings {
   alwaysOnTop: boolean
   /** Corner used on first launch and by “reset position”. */
   corner: Corner
+  /** Last dragged window coordinates, restored on launch if visible. */
+  windowPosition?: { x: number; y: number } | null
   /** Where the messenger block gets its data from. */
   messengerSource: MessengerSource
   /** Messenger tabs hidden from the widget. */
