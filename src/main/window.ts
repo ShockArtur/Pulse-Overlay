@@ -18,7 +18,7 @@ function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): v
   const rects: Rectangle[] = []
   for (let y = 0; y < radius; y += 1) {
     const dy = radius - y - 0.5
-    const inset = Math.max(0, Math.round(radius - Math.sqrt(radius * radius - dy * dy)))
+    const inset = Math.max(0, Math.ceil(radius - Math.sqrt(radius * radius - dy * dy)))
     rects.push({ x: inset, y, width: Math.max(1, width - inset * 2), height: 1 })
   }
 
@@ -27,7 +27,7 @@ function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): v
   for (let i = 0; i < radius; i += 1) {
     const y = height - radius + i
     const dy = i + 0.5
-    const inset = Math.max(0, Math.round(radius - Math.sqrt(radius * radius - dy * dy)))
+    const inset = Math.max(0, Math.ceil(radius - Math.sqrt(radius * radius - dy * dy)))
     rects.push({ x: inset, y, width: Math.max(1, width - inset * 2), height: 1 })
   }
 
@@ -259,6 +259,7 @@ export function createMainWindow(settings: Settings): BrowserWindow {
     minWidth: 320,
     minHeight: 420,
     frame: false,
+    thickFrame: false,
     // This Windows session cannot composite transparent Electron windows
     // (content stays invisible while still receiving mouse events). Use a solid
     // dark window background and whole-window opacity instead; it is reliable
