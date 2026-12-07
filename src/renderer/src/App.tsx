@@ -41,6 +41,7 @@ const SECTION_LABELS: Record<WidgetSection, string> = {
 export default function App(): JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [horoscopeOpen, setHoroscopeOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
   const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
@@ -152,7 +153,7 @@ export default function App(): JSX.Element {
   const measureAndResize = useCallback(() => {
     if (!hasBridge) return
     let targetHeight: number
-    if (settingsOpen) {
+    if (settingsOpen || horoscopeOpen) {
       targetHeight = WINDOW_HEIGHT
     } else {
       const content = contentRef.current
@@ -177,7 +178,7 @@ export default function App(): JSX.Element {
     }
     lastSentHeightRef.current = targetHeight
     void window.widgetApi.window.setContentHeight(targetHeight)
-  }, [settingsOpen])
+  }, [horoscopeOpen, settingsOpen])
 
   useLayoutEffect(() => {
     if (!settings || !hasBridge) return
@@ -195,7 +196,7 @@ export default function App(): JSX.Element {
       window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [measureAndResize, settings, settingsOpen])
+  }, [horoscopeOpen, measureAndResize, settings, settingsOpen])
 
   if (!hasBridge) {
     return (
@@ -286,6 +287,7 @@ export default function App(): JSX.Element {
           <HoroscopeWidget
             sign={settings.zodiacSign}
             onSelectSign={changeZodiacSign}
+            onModalChange={setHoroscopeOpen}
             onHide={() => void hideSection('horoscope')}
           />
         )

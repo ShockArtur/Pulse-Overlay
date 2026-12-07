@@ -15,16 +15,27 @@ export function Header({
   onOpenSettings
 }: HeaderProps): JSX.Element {
   const [clock, setClock] = useState(() => formatClock())
+  const [confirmQuit, setConfirmQuit] = useState(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(formatClock()), 15_000)
     return () => window.clearInterval(timer)
   }, [])
 
+  useEffect(() => {
+    if (!confirmQuit) return
+    const timer = window.setTimeout(() => setConfirmQuit(false), 3000)
+    return () => window.clearTimeout(timer)
+  }, [confirmQuit])
+
   const hideWindow = (): void => {
     void window.widgetApi.window.hide()
   }
   const quitApplication = (): void => {
+    if (!confirmQuit) {
+      setConfirmQuit(true)
+      return
+    }
     void window.widgetApi.app.quit()
   }
 
@@ -84,9 +95,13 @@ export function Header({
         <button
           type="button"
           onClick={quitApplication}
-          className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-400/10 hover:text-rose-200 active:scale-95"
-          title="Выйти полностью"
-          aria-label="Выйти из приложения"
+          className={`flex size-7 items-center justify-center rounded-lg transition active:scale-95 ${
+            confirmQuit
+              ? 'border border-rose-300/40 bg-rose-400/20 text-rose-100'
+              : 'text-slate-400 hover:bg-rose-400/10 hover:text-rose-200'
+          }`}
+          title={confirmQuit ? 'Нажмите ещё раз для полного выхода' : 'Выйти полностью'}
+          aria-label={confirmQuit ? 'Подтвердить выход из приложения' : 'Выйти из приложения'}
         >
           <X size={15} />
         </button>

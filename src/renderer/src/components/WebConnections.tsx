@@ -21,7 +21,14 @@ function emptyState(id: WebServiceId): WebSessionState {
 export function WebConnections(): JSX.Element {
   const [sessions, setSessions] = useState<WebSessionState[]>([])
   const [busy, setBusy] = useState<WebServiceId | null>(null)
+  const [confirmLogout, setConfirmLogout] = useState<WebServiceId | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!confirmLogout) return
+    const timer = window.setTimeout(() => setConfirmLogout(null), 3500)
+    return () => window.clearTimeout(timer)
+  }, [confirmLogout])
 
   useEffect(() => {
     let alive = true
@@ -61,9 +68,11 @@ export function WebConnections(): JSX.Element {
   }
 
   const logout = async (id: WebServiceId): Promise<void> => {
-    if (!window.confirm(`Выйти из ${WEB_SERVICE_META[id].name}? Cookies и локальные данные сессии будут удалены.`)) {
+    if (confirmLogout !== id) {
+      setConfirmLogout(id)
       return
     }
+    setConfirmLogout(null)
     setBusy(id)
     setError(null)
     try {
@@ -121,11 +130,19 @@ export function WebConnections(): JSX.Element {
                 type="button"
                 onClick={() => void logout(id)}
                 disabled={busy !== null}
-                className="flex size-6 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-300/10 hover:text-rose-200 disabled:opacity-50"
-                title="Выйти и удалить данные сессии"
+                className={`flex shrink-0 items-center justify-center rounded-lg transition disabled:opacity-50 ${
+                  confirmLogout === id
+                    ? 'border border-rose-300/35 bg-rose-400/20 px-2 py-1 text-[9.5px] font-medium text-rose-100'
+                    : 'size-6 text-slate-400 hover:bg-rose-300/10 hover:text-rose-200'
+                }`}
+                title={
+                  confirmLogout === id
+                    ? 'Нажмите ещё раз, чтобы удалить cookies и выйти'
+                    : 'Выйти и удалить данные сессии'
+                }
                 aria-label={`Выйти из ${state.name}`}
               >
-                <LogOut size={11} />
+                {confirmLogout === id ? 'Точно?' : <LogOut size={11} />}
               </button>
             ) : null}
           </div>

@@ -60,7 +60,7 @@ export function HoroscopeModal({
 
   return (
     <div
-      className="animate-fade-in fixed inset-0 z-[80] flex items-center justify-center bg-[#04070d]/60 p-2.5 backdrop-blur-[3px]"
+      className="animate-fade-in fixed inset-0 z-[80] flex items-center justify-center bg-[#04070d]/70 p-2.5 backdrop-blur-[6px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -69,14 +69,14 @@ export function HoroscopeModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="horoscope-title"
-        className="animate-rise-in flex max-h-full w-full flex-col overflow-hidden rounded-[26px] border border-white/50 bg-[#f5f6fa] text-slate-900 shadow-[0_28px_90px_rgba(0,0,0,0.6)]"
+        className="settings-panel animate-rise-in flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-white/12 text-slate-100 shadow-[0_24px_80px_rgba(0,0,0,0.65)]"
       >
-        <div className="flex shrink-0 items-start justify-between px-5 pb-3 pt-5">
+        <div className="flex shrink-0 items-start justify-between border-b border-white/[0.08] px-4 pb-3 pt-4">
           <div>
-            <p className="text-[8px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-violet-300/75">
               Ежедневный прогноз
             </p>
-            <h2 id="horoscope-title" className="mt-1 text-[21px] font-bold tracking-[-0.03em] text-[#111827]">
+            <h2 id="horoscope-title" className="mt-0.5 text-[18px] font-bold tracking-[-0.02em] text-white">
               Гороскоп
             </h2>
           </div>
@@ -84,7 +84,7 @@ export function HoroscopeModal({
             <button
               type="button"
               onClick={onRefresh}
-              className="flex size-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+              className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-slate-100"
               title="Обновить гороскоп"
               aria-label="Обновить гороскоп"
             >
@@ -93,38 +93,40 @@ export function HoroscopeModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex size-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-800"
+              className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-white"
               title="Закрыть"
               aria-label="Закрыть гороскоп"
             >
-              <X size={17} />
+              <X size={16} />
             </button>
           </div>
         </div>
 
-        <div className="light-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-5">
-          <div className="rounded-[18px] border border-slate-200/80 bg-white p-4 shadow-[0_6px_20px_rgba(15,23,42,0.045)]">
+        <div className="widget-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3.5">
+          <div className="glass-card p-3.5">
             <div className="flex items-baseline justify-between gap-3">
-              <h3 className="text-[18px] font-bold tracking-[-0.02em] text-[#111827]">
+              <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-white">
                 {meta.label}
               </h3>
-              <span className="shrink-0 text-[9.5px] text-slate-400">{meta.dates}</span>
+              <span className="shrink-0 text-[10px] text-slate-400">{meta.dates}</span>
             </div>
             {!current && loading ? (
               <div className="mt-3 animate-pulse space-y-2">
-                <div className="h-2.5 w-full rounded bg-slate-100" />
-                <div className="h-2.5 w-11/12 rounded bg-slate-100" />
-                <div className="h-2.5 w-8/12 rounded bg-slate-100" />
+                <div className="h-2.5 w-full rounded bg-white/[0.08]" />
+                <div className="h-2.5 w-11/12 rounded bg-white/[0.06]" />
+                <div className="h-2.5 w-8/12 rounded bg-white/[0.05]" />
               </div>
             ) : current ? (
-              <p className="mt-2.5 text-[12px] leading-[1.65] text-slate-600">{current.text}</p>
+              <p className="select-text mt-2.5 text-[11.5px] leading-[1.6] text-slate-200">
+                {current.text}
+              </p>
             ) : (
               <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400">
                 Не удалось загрузить прогноз. Попробуйте обновить.
               </p>
             )}
-            <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-2.5 text-[9px] text-slate-400">
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-500">
+            <div className="mt-3 flex items-center gap-2 border-t border-white/[0.06] pt-2.5 text-[9.5px] text-slate-400">
+              <span className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-0.5 text-slate-300">
                 {period}
               </span>
               {fromCache ? <span>из кэша 24 ч</span> : <span>актуально на сегодня</span>}
@@ -132,13 +134,13 @@ export function HoroscopeModal({
           </div>
 
           <div className="mt-4 flex items-center justify-between">
-            <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+            <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-slate-400">
               Выберите знак
             </p>
-            <span className="text-[9px] text-slate-400">ежедневное обновление</span>
+            <span className="text-[9.5px] text-slate-500">ежедневное обновление</span>
           </div>
 
-          <div className="mt-2 grid grid-cols-4 gap-x-2 gap-y-3">
+          <div className="mt-2.5 grid grid-cols-4 gap-x-2 gap-y-2.5">
             {ZODIAC_SIGNS.map((zodiac) => {
               const item = ZODIAC_META[zodiac]
               const selected = zodiac === sign
@@ -155,17 +157,17 @@ export function HoroscopeModal({
                   className="group flex flex-col items-center gap-1 outline-none disabled:opacity-60"
                 >
                   <span
-                    className={`zodiac-glyph flex size-10 items-center justify-center rounded-full text-[21px] transition ${
+                    className={`zodiac-glyph flex size-10 items-center justify-center rounded-full border text-[20px] transition ${
                       selected
-                        ? 'bg-[#3557e8] text-white shadow-[0_6px_16px_rgba(53,87,232,0.28)]'
-                        : 'bg-[#e8ebf2] text-[#485064] group-hover:bg-[#dde2ec]'
+                        ? 'border-violet-300/40 bg-violet-400/25 text-violet-100 shadow-[0_0_18px_rgba(167,139,250,0.28)]'
+                        : 'border-white/[0.08] bg-white/[0.04] text-slate-300 group-hover:border-white/20 group-hover:bg-white/[0.08]'
                     } ${pending ? 'animate-pulse' : ''}`}
                   >
                     {item.glyph}
                   </span>
                   <span
-                    className={`text-[8px] ${
-                      selected ? 'font-semibold text-[#3557e8]' : 'text-slate-400'
+                    className={`text-[9.5px] ${
+                      selected ? 'font-semibold text-violet-200' : 'text-slate-400'
                     }`}
                   >
                     {item.label}
@@ -176,17 +178,17 @@ export function HoroscopeModal({
           </div>
 
           {warning ? (
-            <p className="mt-3 rounded-lg bg-amber-50 px-2.5 py-2 text-[8.5px] leading-snug text-amber-700/80">
+            <p className="mt-3 rounded-lg border border-amber-300/20 bg-amber-300/[0.08] px-2.5 py-2 text-[9.5px] leading-snug text-amber-200/85">
               {warning}
             </p>
           ) : null}
           {saveError ? (
-            <p className="mt-3 rounded-lg bg-rose-50 px-2.5 py-2 text-[8.5px] leading-snug text-rose-600">
+            <p className="mt-3 rounded-lg border border-rose-300/20 bg-rose-300/[0.08] px-2.5 py-2 text-[9.5px] leading-snug text-rose-200">
               {saveError}
             </p>
           ) : null}
 
-          <div className="mt-4 flex items-center justify-between border-t border-slate-200/70 pt-3 text-[8.5px] text-slate-400">
+          <div className="mt-4 flex items-center justify-between border-t border-white/[0.07] pt-3 text-[9.5px] text-slate-400">
             <span>Источник</span>
             {source.url ? (
               <button
@@ -194,10 +196,10 @@ export function HoroscopeModal({
                 onClick={() => {
                   void window.widgetApi.app.openExternal(source.url!)
                 }}
-                className="inline-flex items-center gap-1 font-medium text-slate-500 underline decoration-slate-300 underline-offset-2 transition hover:text-[#3557e8]"
+                className="inline-flex items-center gap-1 font-medium text-slate-300 underline decoration-slate-500/60 underline-offset-2 transition hover:text-violet-300"
               >
                 {source.label}
-                <ExternalLink size={9} />
+                <ExternalLink size={10} />
               </button>
             ) : (
               <span>{source.label}</span>

@@ -27,6 +27,14 @@ interface SettingsModalProps {
   onSaved: (settings: Settings) => void
 }
 
+type SettingsTab = 'general' | 'messengers' | 'content'
+
+const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
+  { id: 'general', label: 'Общие' },
+  { id: 'messengers', label: 'Мессенджеры' },
+  { id: 'content', label: 'Контент' }
+]
+
 const SECTION_LABELS: Record<WidgetSection, string> = {
   messengers: 'Мессенджеры',
   news: 'Новости',
@@ -78,15 +86,23 @@ function integrationLabel(
 }
 
 export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps): JSX.Element {
+  const [tab, setTab] = useState<SettingsTab>('general')
   const [draft, setDraft] = useState<Settings>(settings)
   const [feedsText, setFeedsText] = useState(settings.rssFeeds.join('\n'))
   const [capabilities, setCapabilities] = useState<NotificationCapabilities | null>(null)
   const [saving, setSaving] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cityQuery, setCityQuery] = useState('')
   const [cityResults, setCityResults] = useState<WeatherCity[]>([])
   const [citySearching, setCitySearching] = useState(false)
   const [cityError, setCityError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!confirmReset) return
+    const timer = window.setTimeout(() => setConfirmReset(false), 3500)
+    return () => window.clearTimeout(timer)
+  }, [confirmReset])
 
   useEffect(() => {
     let alive = true
@@ -186,6 +202,7 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
   const save = async (): Promise<void> => {
     const parsed = parseFeeds(feedsText)
     if (parsed.error) {
+      setTab('content')
       setError(parsed.error)
       return
     }
@@ -213,9 +230,11 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
   }
 
   const reset = async (): Promise<void> => {
-    if (!window.confirm('Сбросить все настройки? RSS-ленты и знак зодиака вернутся к значениям по умолчанию.')) {
+    if (!confirmReset) {
+      setConfirmReset(true)
       return
     }
+    setConfirmReset(false)
     setSaving(true)
     setError(null)
     try {
@@ -242,28 +261,56 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
         aria-labelledby="settings-title"
         className="settings-panel animate-rise-in flex max-h-full w-full flex-col overflow-hidden rounded-2xl border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.65)]"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-white/[0.08] px-4 py-3">
-          <div>
-            <h2 id="settings-title" className="text-[14px] font-semibold text-white">
-              Настройки
-            </h2>
-            <p className="mt-0.5 text-[9.5px] text-slate-500">
-              Сохраняются локально в settings.json
-            </p>
+        <div className="shrink-0 border-b border-white/[0.08] px-4 pb-2.5 pt-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 id="settings-title" className="text-[14px] font-semibold text-white">
+                Настройки
+              </h2>
+              <p className="mt-0.5 text-[9.5px] text-slate-400">
+                Сохраняются локально в settings.json
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-40"
+              aria-label="Закрыть настройки"
+            >
+              <X size={16} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="flex size-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-white disabled:opacity-40"
-            aria-label="Закрыть настройки"
+          <div
+            role="tablist"
+            aria-label="Разделы настроек"
+            className="mt-2.5 flex gap-1 rounded-xl border border-white/[0.06] bg-black/25 p-1"
           >
-            <X size={16} />
-          </button>
+            {SETTINGS_TABS.map((item) => {
+              const selected = tab === item.id
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setTab(item.id)}
+                  className={`flex-1 rounded-lg py-1.5 text-[10px] font-medium transition ${
+                    selected
+                      ? 'bg-cyan-300/15 text-cyan-100 shadow-[inset_0_0_0_1px_rgba(103,232,249,0.28)]'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         <div className="widget-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5">
-          <section>
+          {tab === 'content' ? (
+            <section>
             <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
               Гороскоп
             </h3>
@@ -293,7 +340,10 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
               </span>
             </div>
           </section>
+          ) : null}
 
+          {tab === 'general' ? (
+          <>
           <section>
             <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
               Внешний вид и позиция
@@ -426,8 +476,15 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
               Скрытые блоки убираются с главного экрана; вернуть их можно здесь или иконками внизу.
               Порядок блоков меняется перетаскиванием карточек.
             </p>
+            <p className="mt-2 text-[9.5px] leading-snug text-slate-400">
+              Горячая клавиша: <span className="text-slate-200">{formatHotkey(HOTKEY)}</span>
+            </p>
           </section>
+          </>
+          ) : null}
 
+          {tab === 'content' ? (
+          <>
           <section>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
@@ -542,7 +599,11 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
               мешает.
             </p>
           </section>
+          </>
+          ) : null}
 
+          {tab === 'messengers' ? (
+          <>
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
@@ -658,11 +719,9 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
                 <WebConnections />
               </section>
             ) : null}
-
-            <p className="mt-2 text-[8.5px] leading-snug text-slate-600">
-              Горячая клавиша: <span className="text-slate-400">{formatHotkey(HOTKEY)}</span>
-            </p>
           </section>
+          </>
+          ) : null}
 
           {error ? (
             <p className="rounded-lg border border-rose-300/20 bg-rose-300/[0.07] px-2.5 py-2 text-[9.5px] leading-snug text-rose-200">
@@ -676,10 +735,14 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
             type="button"
             onClick={() => void reset()}
             disabled={saving}
-            className="flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-[9.5px] text-slate-500 transition hover:text-slate-300 disabled:opacity-40"
+            className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] transition disabled:opacity-40 ${
+              confirmReset
+                ? 'border border-rose-300/35 bg-rose-400/20 font-medium text-rose-100'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
           >
             <RotateCcw size={11} />
-            Сбросить
+            {confirmReset ? 'Точно сбросить?' : 'Сбросить'}
           </button>
           <div className="flex items-center gap-2">
             <button

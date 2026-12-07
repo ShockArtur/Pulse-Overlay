@@ -31,7 +31,13 @@ export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Ele
         meta={
           <span className="truncate text-[10px] text-slate-400">
             {location.name}
-            {data ? ` · ${formatRelative(data.fetchedAt)}` : ' · Open-Meteo'}
+            {loading || refreshing
+              ? ' · обновление…'
+              : error && data
+                ? ' · нет свежих данных'
+                : data
+                  ? ` · ${formatRelative(data.fetchedAt)}`
+                  : ' · Open-Meteo'}
           </span>
         }
         action={
@@ -116,23 +122,6 @@ export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Ele
                 макс {formatTemperature(today.max)} · мин {formatTemperature(today.min)}
               </span>
             ) : null}
-          </div>
-
-          <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-slate-400">
-            <button
-              type="button"
-              onClick={() => {
-                void window.widgetApi.app.openExternal('https://open-meteo.com/')
-              }}
-              className="underline decoration-slate-500/60 underline-offset-2 transition hover:text-cyan-300"
-              title="Источник данных: Open-Meteo"
-            >
-              Open-Meteo
-            </button>
-            <span className="flex items-center gap-1.5">
-              {loading || refreshing ? <span>обновление…</span> : null}
-              {error && data ? <span className="text-amber-200/75">нет свежих данных</span> : null}
-            </span>
           </div>
         </div>
       )}

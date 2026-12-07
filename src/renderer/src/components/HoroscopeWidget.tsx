@@ -13,16 +13,23 @@ import { SectionHeader } from './SectionHeader'
 interface HoroscopeWidgetProps {
   sign: ZodiacSign
   onSelectSign: (sign: ZodiacSign) => Promise<void>
+  onModalChange?: (open: boolean) => void
   onHide: () => void
 }
 
 export function HoroscopeWidget({
   sign,
   onSelectSign,
+  onModalChange,
   onHide
 }: HoroscopeWidgetProps): JSX.Element {
   const { data, loading, fromCache, warning, refresh } = useHoroscope(sign)
   const [detailOpen, setDetailOpen] = useState(false)
+
+  const setModalOpen = (open: boolean): void => {
+    setDetailOpen(open)
+    onModalChange?.(open)
+  }
   const meta = ZODIAC_META[sign]
   const source = data
     ? horoscopeSource(data.provider)
@@ -84,7 +91,7 @@ export function HoroscopeWidget({
             </p>
             <button
               type="button"
-              onClick={() => setDetailOpen(true)}
+              onClick={() => setModalOpen(true)}
               className="mt-1 flex items-center gap-0.5 text-[10px] font-medium text-violet-300/85 transition hover:text-violet-200"
               aria-haspopup="dialog"
             >
@@ -137,7 +144,7 @@ export function HoroscopeWidget({
             loading={loading}
             fromCache={fromCache}
             warning={warning}
-            onClose={() => setDetailOpen(false)}
+            onClose={() => setModalOpen(false)}
             onRefresh={refresh}
             onSelectSign={onSelectSign}
           />,
