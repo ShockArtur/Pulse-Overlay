@@ -130,7 +130,13 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
       }
       return order
     })(),
-    weatherLocation: normalizeWeatherLocation(candidate.weatherLocation, base.weatherLocation)
+    weatherLocation: normalizeWeatherLocation(candidate.weatherLocation, base.weatherLocation),
+    seenAppVersion:
+      candidate.seenAppVersion === null
+        ? null
+        : typeof candidate.seenAppVersion === 'string' && candidate.seenAppVersion.trim().length > 0
+          ? candidate.seenAppVersion.trim().slice(0, 40)
+          : (base.seenAppVersion ?? null)
   }
 }
 

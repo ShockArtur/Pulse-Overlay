@@ -122,6 +122,8 @@ export interface Settings {
   sectionOrder: WidgetSection[]
   /** City used by the weather block. */
   weatherLocation: WeatherLocation
+  /** Version of the welcome/changelog modal already dismissed by the user. */
+  seenAppVersion?: string | null
 }
 
 export interface NewsItem {

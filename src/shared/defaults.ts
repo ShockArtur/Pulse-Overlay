@@ -86,6 +86,22 @@ export const WEB_SERVICE_META: Record<
   }
 }
 
+export const RELEASE_NOTES = {
+  version: '0.1.0',
+  features: [
+    'Мессенджеры: web-сессии MAX, Telegram, VK и WhatsApp в фоне',
+    'Новости: RSS/Atom-ленты и публичные Telegram-каналы (1–15 строк)',
+    'Погода по выбранному городу и ежедневный гороскоп',
+    'Поверх всех окон (Pin), перетаскивание блоков и Ctrl + Shift + Space'
+  ],
+  updates: [
+    'Сглаженные углы окна без рамок и новая иконка в трее',
+    'Тёмная тема гороскопа, вкладки в настройках и защита выхода по X',
+    'Настройка количества новостей и поддержка каналов t.me/...',
+    'Сохранение позиции окна, настроек и web-сессий между обновлениями'
+  ]
+} as const
+
 export function createDefaultSettings(): Settings {
   return {
     rssFeeds: [...DEFAULT_RSS_FEEDS],
@@ -100,6 +116,7 @@ export function createDefaultSettings(): Settings {
     enabledWebSessions: [],
     hiddenSections: [],
     sectionOrder: ['messengers', 'news', 'weather', 'horoscope'],
-    weatherLocation: { ...DEFAULT_WEATHER_LOCATION }
+    weatherLocation: { ...DEFAULT_WEATHER_LOCATION },
+    seenAppVersion: null
   }
 }

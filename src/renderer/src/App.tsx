@@ -13,13 +13,14 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { Settings, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
-import { HOTKEY, SECTION_LABELS, WINDOW_HEIGHT } from '../../shared/defaults'
+import { HOTKEY, RELEASE_NOTES, SECTION_LABELS, WINDOW_HEIGHT } from '../../shared/defaults'
 import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
 import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
 import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
+import { WhatsNewModal } from './components/WhatsNewModal'
 import { formatHotkey, formatIpcError } from './utils/format'
 
 const hasBridge = typeof window !== 'undefined' && typeof window.widgetApi !== 'undefined'
@@ -35,6 +36,7 @@ export default function App(): JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [horoscopeOpen, setHoroscopeOpen] = useState(false)
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
   const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
@@ -53,7 +55,19 @@ export default function App(): JSX.Element {
     window.widgetApi.settings
       .get()
       .then((value) => {
-        if (alive) setSettings(value)
+        if (!alive) return
+        setSettings(value)
+        if (value.seenAppVersion !== RELEASE_NOTES.version) {
+          setWhatsNewOpen(true)
+          void window.widgetApi.settings
+            .save({ seenAppVersion: RELEASE_NOTES.version })
+            .then((saved) => {
+              if (alive) setSettings(saved)
+            })
+            .catch((error: unknown) => {
+              console.warn('Failed to mark release notes as seen:', error)
+            })
+        }
       })
       .catch((error: unknown) => {
         if (!alive) return
@@ -142,7 +156,7 @@ export default function App(): JSX.Element {
   const measureAndResize = useCallback(() => {
     if (!hasBridge) return
     let targetHeight: number
-    if (settingsOpen || horoscopeOpen) {
+    if (settingsOpen || horoscopeOpen || whatsNewOpen) {
       targetHeight = WINDOW_HEIGHT
     } else {
       const content = contentRef.current
@@ -167,7 +181,7 @@ export default function App(): JSX.Element {
     }
     lastSentHeightRef.current = targetHeight
     void window.widgetApi.window.setContentHeight(targetHeight)
-  }, [horoscopeOpen, settingsOpen])
+  }, [horoscopeOpen, settingsOpen, whatsNewOpen])
 
   useLayoutEffect(() => {
     if (!settings || !hasBridge) return
@@ -185,7 +199,7 @@ export default function App(): JSX.Element {
       window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [horoscopeOpen, measureAndResize, settings, settingsOpen])
+  }, [horoscopeOpen, measureAndResize, settings, settingsOpen, whatsNewOpen])
 
   if (!hasBridge) {
     return (
@@ -431,6 +445,8 @@ export default function App(): JSX.Element {
           onSaved={onSaved}
         />
       ) : null}
+
+      {whatsNewOpen ? <WhatsNewModal onClose={() => setWhatsNewOpen(false)} /> : null}
     </div>
   )
 }
