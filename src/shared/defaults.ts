@@ -11,7 +11,13 @@ export const HOTKEY_QUIT_ALT = 'CommandOrControl+Alt+Q'
 export const NEWS_REFRESH_MS = 15 * 60 * 1000
 export const HOROSCOPE_TTL_MS = 24 * 60 * 60 * 1000
 
+export const DEFAULT_NEWS_LIMIT = 5
+export const MIN_NEWS_LIMIT = 1
+export const MAX_NEWS_LIMIT = 15
+
 export const DEFAULT_RSS_FEEDS = [
+  'https://t.me/if_market_news',
+  'https://t.me/bbbreaking',
   'https://habr.com/ru/rss/news/?fl=ru',
   'https://www.kommersant.ru/RSS/news.xml',
   'https://www.theguardian.com/world/rss'
@@ -83,6 +89,7 @@ export const WEB_SERVICE_META: Record<
 export function createDefaultSettings(): Settings {
   return {
     rssFeeds: [...DEFAULT_RSS_FEEDS],
+    newsLimit: DEFAULT_NEWS_LIMIT,
     zodiacSign: 'leo',
     opacity: 0.92,
     alwaysOnTop: true,

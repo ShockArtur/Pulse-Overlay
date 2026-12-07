@@ -8,7 +8,7 @@ const api: WidgetApi = {
     reset: () => ipcRenderer.invoke('settings:reset')
   },
   news: {
-    fetch: (feeds) => ipcRenderer.invoke('news:fetch', feeds)
+    fetch: (feeds, limit) => ipcRenderer.invoke('news:fetch', feeds, limit)
   },
   horoscope: {
     fetch: (sign) => ipcRenderer.invoke('horoscope:fetch', sign)

@@ -263,7 +263,13 @@ export default function App(): JSX.Element {
           />
         )
       case 'news':
-        return <NewsWidget feeds={settings.rssFeeds} onHide={() => void hideSection('news')} />
+        return (
+          <NewsWidget
+            feeds={settings.rssFeeds}
+            limit={settings.newsLimit}
+            onHide={() => void hideSection('news')}
+          />
+        )
       case 'weather':
         return (
           <WeatherWidget

@@ -98,8 +98,10 @@ export interface WebSessionState {
 }
 
 export interface Settings {
-  /** HTTP(S) RSS/Atom feeds, one URL per entry. */
+  /** HTTP(S) RSS/Atom feeds or public Telegram channels, one URL per entry. */
   rssFeeds: string[]
+  /** Number of news items displayed in the widget (1..15). */
+  newsLimit: number
   zodiacSign: ZodiacSign
   /** Whole-window opacity, 0.55..1. */
   opacity: number
@@ -179,7 +181,7 @@ export interface WidgetApi {
     reset: () => Promise<Settings>
   }
   news: {
-    fetch: (feeds: string[]) => Promise<NewsFetchResult>
+    fetch: (feeds: string[], limit?: number) => Promise<NewsFetchResult>
   }
   horoscope: {
     fetch: (sign: ZodiacSign) => Promise<HoroscopeResult>

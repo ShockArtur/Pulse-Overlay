@@ -16,7 +16,7 @@ import type {
   WidgetSection,
   ZodiacSign
 } from '../shared/types'
-import { createDefaultSettings } from '../shared/defaults'
+import { createDefaultSettings, MAX_NEWS_LIMIT, MIN_NEWS_LIMIT } from '../shared/defaults'
 import { normalizeWeatherLocation } from './weather'
 
 const MAX_FEEDS = 8
@@ -53,8 +53,15 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
   const rawOpacity = typeof candidate.opacity === 'number' ? candidate.opacity : base.opacity
   const opacity = Math.min(1, Math.max(0.55, Number.isFinite(rawOpacity) ? rawOpacity : base.opacity))
 
+  const rawNewsLimit = typeof candidate.newsLimit === 'number' ? candidate.newsLimit : base.newsLimit
+  const newsLimit = Math.min(
+    MAX_NEWS_LIMIT,
+    Math.max(MIN_NEWS_LIMIT, Math.round(Number.isFinite(rawNewsLimit) ? rawNewsLimit : base.newsLimit))
+  )
+
   return {
     rssFeeds: normalizeFeedList(candidate.rssFeeds, base.rssFeeds),
+    newsLimit,
     zodiacSign: isOneOf(ZODIAC_SIGNS, candidate.zodiacSign)
       ? (candidate.zodiacSign as ZodiacSign)
       : base.zodiacSign,

@@ -13,8 +13,11 @@ import type {
 import { CORNERS, WEB_SERVICES, WIDGET_SECTIONS, ZODIAC_SIGNS } from '../../../shared/types'
 import {
   CORNER_LABELS,
+  DEFAULT_NEWS_LIMIT,
   DEFAULT_WEATHER_LOCATION,
   HOTKEY,
+  MAX_NEWS_LIMIT,
+  MIN_NEWS_LIMIT,
   SECTION_LABELS,
   WEB_SERVICE_META,
   ZODIAC_META
@@ -167,6 +170,8 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
     .map((line) => line.trim())
     .filter(Boolean).length
   const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
+  const newsLimit = draft.newsLimit ?? DEFAULT_NEWS_LIMIT
+  const newsLimitProgress = `${((newsLimit - MIN_NEWS_LIMIT) / (MAX_NEWS_LIMIT - MIN_NEWS_LIMIT)) * 100}%`
   const hiddenMessengers = draft.hiddenMessengers ?? []
   const hiddenSections = draft.hiddenSections ?? []
   const weatherLocation = draft.weatherLocation ?? DEFAULT_WEATHER_LOCATION
@@ -201,6 +206,7 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
     try {
       const saved = await window.widgetApi.settings.save({
         rssFeeds: parsed.feeds,
+        newsLimit: draft.newsLimit,
         zodiacSign: draft.zodiacSign,
         opacity: draft.opacity,
         alwaysOnTop: draft.alwaysOnTop,
@@ -572,21 +578,44 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
           <section>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
-                RSS-ленты
+                Ленты новостей и Telegram
               </h3>
-              <span className="text-[8.5px] text-slate-600">{feedCount} / 8</span>
+              <span className="text-[8.5px] text-slate-500">{feedCount} / 8</span>
+            </div>
+            <div className="glass-inset mb-2.5 rounded-xl px-3 py-2.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="news-limit-range" className="text-[10px] text-slate-300">
+                  Количество строчек новостей
+                </label>
+                <span className="font-mono text-[10px] tabular-nums text-cyan-200/90">
+                  {newsLimit}
+                </span>
+              </div>
+              <input
+                id="news-limit-range"
+                type="range"
+                min={MIN_NEWS_LIMIT}
+                max={MAX_NEWS_LIMIT}
+                step={1}
+                value={newsLimit}
+                onChange={(event) =>
+                  setDraft({ ...draft, newsLimit: Number(event.target.value) })
+                }
+                className="mt-2 w-full"
+                style={{ '--range-progress': newsLimitProgress } as CSSProperties}
+              />
             </div>
             <textarea
               value={feedsText}
               onChange={(event) => setFeedsText(event.target.value)}
               rows={5}
               spellCheck={false}
-              placeholder="https://example.com/rss"
+              placeholder="https://t.me/if_market_news"
               className="w-full resize-none rounded-xl border border-white/10 bg-black/25 px-3 py-2 font-mono text-[9.5px] leading-relaxed text-slate-300 outline-none transition placeholder:text-slate-700 focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
             />
-            <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
-              По одному URL на строку, до 8 лент. Загрузка идёт в main-процессе, поэтому CORS не
-              мешает.
+            <p className="mt-1.5 text-[9px] leading-snug text-slate-400">
+              По одному URL на строку (до 8): поддерживаются RSS/Atom и публичные каналы{' '}
+              <span className="text-slate-300">https://t.me/...</span>.
             </p>
           </section>
           </>

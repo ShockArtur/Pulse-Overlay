@@ -3,7 +3,7 @@ import type { NewsFeedError, NewsItem } from '../../../shared/types'
 import { NEWS_REFRESH_MS } from '../../../shared/defaults'
 import { formatIpcError } from '../utils/format'
 
-export function useNews(feeds: string[]) {
+export function useNews(feeds: string[], limit = 5) {
   const feedKey = feeds.join('\n')
   const feedList = useMemo(() => (feedKey ? feedKey.split('\n') : []), [feedKey])
   const [items, setItems] = useState<NewsItem[]>([])
@@ -25,7 +25,7 @@ export function useNews(feeds: string[]) {
       setError(null)
 
       try {
-        const result = await window.widgetApi.news.fetch(feedList)
+        const result = await window.widgetApi.news.fetch(feedList, limit)
         if (!alive) return
         setItems(result.items)
         setErrors(result.errors)
@@ -49,7 +49,7 @@ export function useNews(feeds: string[]) {
       alive = false
       if (timer !== undefined) window.clearInterval(timer)
     }
-  }, [feedList, refreshToken])
+  }, [feedList, limit, refreshToken])
 
   const refresh = useCallback(() => setRefreshToken((value) => value + 1), [])
 

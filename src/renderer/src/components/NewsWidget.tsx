@@ -15,11 +15,12 @@ function SkeletonItem(): JSX.Element {
 
 interface NewsWidgetProps {
   feeds: string[]
+  limit: number
   onHide: () => void
 }
 
-export function NewsWidget({ feeds, onHide }: NewsWidgetProps): JSX.Element {
-  const { items, errors, loading, refreshing, error, fetchedAt, refresh } = useNews(feeds)
+export function NewsWidget({ feeds, limit, onHide }: NewsWidgetProps): JSX.Element {
+  const { items, errors, loading, refreshing, error, fetchedAt, refresh } = useNews(feeds, limit)
 
   const openLink = (event: MouseEvent<HTMLAnchorElement>, url: string): void => {
     event.preventDefault()

@@ -18,17 +18,86 @@ function safeDate(value: unknown, fallback: number): string {
   return new Date(fallback).toISOString()
 }
 
+function decodeHtmlEntities(value: string): string {
+  return value
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;/g, "'")
+    .replace(/&#x27;/gi, "'")
+}
+
+function stripHtml(value: string): string {
+  return decodeHtmlEntities(
+    value
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+  )
+}
+
+function parseTelegramChannel(feedUrl: string): string | null {
+  try {
+    const url = new URL(feedUrl)
+    const host = url.hostname.replace(/^www\./, '').toLowerCase()
+    if (host !== 't.me' && host !== 'telegram.me') return null
+    const parts = url.pathname.split('/').filter(Boolean)
+    const slug = parts[0] === 's' ? parts[1] : parts.length === 1 ? parts[0] : null
+    if (!slug || !/^[A-Za-z0-9_]{4,}$/.test(slug)) return null
+    return slug
+  } catch {
+    return null
+  }
+}
+
+function parseTelegramHtml(html: string, channel: string): NewsItem[] {
+  const titleMatch = html.match(/<div class="tgme_channel_info_header_title"[^>]*>([\s\S]*?)<\/div>/)
+  const source = compact(titleMatch ? stripHtml(titleMatch[1]) : '', 80) || `@${channel}`
+  const blocks = html.split('<div class="tgme_widget_message_wrap').slice(1)
+  const now = Date.now()
+  const items: NewsItem[] = []
+
+  for (let index = 0; index < blocks.length; index += 1) {
+    const block = blocks[index]
+    const postMatch = block.match(/data-post="([^"]+)"/)
+    const textMatch = block.match(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/)
+    if (!postMatch || !textMatch) continue
+
+    const title = compact(stripHtml(textMatch[1]), 240)
+    if (!title) continue
+
+    const link = `https://t.me/${postMatch[1]}`
+    const timeMatch = block.match(/<time[^>]+datetime="([^"]+)"/)
+    items.push({
+      id: `${source}:${link}`,
+      title,
+      link,
+      source,
+      publishedAt: safeDate(timeMatch?.[1], now - index)
+    })
+  }
+
+  return items
+}
+
 async function fetchFeed(feedUrl: string): Promise<NewsItem[]> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
+  const telegramChannel = parseTelegramChannel(feedUrl)
+  const targetUrl = telegramChannel ? `https://t.me/s/${telegramChannel}` : feedUrl
 
   try {
-    const response = await fetch(feedUrl, {
+    const response = await fetch(targetUrl, {
       signal: controller.signal,
       redirect: 'follow',
       headers: {
-        accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',
-        'user-agent': 'PulseOverlay/0.1 (+https://github.com/myoverlaywidget)'
+        accept: telegramChannel
+          ? 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5'
+          : 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5',
+        'user-agent': telegramChannel
+          ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+          : 'PulseOverlay/0.1 (+https://github.com/myoverlaywidget)'
       }
     })
 
@@ -36,10 +105,14 @@ async function fetchFeed(feedUrl: string): Promise<NewsItem[]> {
     const contentLength = Number(response.headers.get('content-length') ?? 0)
     if (contentLength > MAX_BODY_BYTES) throw new Error('Лента слишком большая')
 
-    const xml = await response.text()
-    if (xml.length > MAX_BODY_BYTES) throw new Error('Лента слишком большая')
+    const body = await response.text()
+    if (body.length > MAX_BODY_BYTES) throw new Error('Лента слишком большая')
 
-    const parsed = await parser.parseString(xml)
+    if (telegramChannel) {
+      return parseTelegramHtml(body, telegramChannel)
+    }
+
+    const parsed = await parser.parseString(body)
     const source = compact(parsed.title, 80) || new URL(feedUrl).hostname.replace(/^www\./, '')
     const now = Date.now()
 
@@ -68,7 +141,8 @@ async function fetchFeed(feedUrl: string): Promise<NewsItem[]> {
   }
 }
 
-export async function fetchNews(feedUrls: string[]): Promise<NewsFetchResult> {
+export async function fetchNews(feedUrls: string[], limit = 5): Promise<NewsFetchResult> {
+  const safeLimit = Math.min(15, Math.max(1, Math.round(Number.isFinite(limit) ? limit : 5)))
   const results = await Promise.allSettled(feedUrls.map((feed) => fetchFeed(feed)))
   const items: NewsItem[] = []
   const errors: NewsFeedError[] = []
@@ -93,7 +167,7 @@ export async function fetchNews(feedUrls: string[]): Promise<NewsFetchResult> {
   uniqueItems.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
 
   return {
-    items: uniqueItems.slice(0, 5),
+    items: uniqueItems.slice(0, safeLimit),
     errors,
     fetchedAt: new Date().toISOString()
   }

@@ -72,9 +72,10 @@ export function registerIpcHandlers(store: SettingsStore): void {
     return next
   })
 
-  handle('news:fetch', async (_event, rawFeeds) => {
+  handle('news:fetch', async (_event, rawFeeds, rawLimit) => {
     const feeds = normalizeFeedList(rawFeeds, store.get().rssFeeds)
-    return fetchNews(feeds)
+    const limit = typeof rawLimit === 'number' && Number.isFinite(rawLimit) ? rawLimit : store.get().newsLimit
+    return fetchNews(feeds, limit)
   })
 
   handle('horoscope:fetch', async (_event, rawSign) => {
