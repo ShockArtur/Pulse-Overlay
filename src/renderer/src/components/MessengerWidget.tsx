@@ -6,11 +6,9 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  EyeOff,
   MessageCircle,
   MessageSquare,
   MessagesSquare,
-  RefreshCw,
   Send
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -93,28 +91,11 @@ export function MessengerWidget({
         <SectionHeader
           icon={<MessagesSquare size={14} />}
           title="Мессенджеры"
-          action={
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={retry}
-                className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
-                title="Переподключить источник"
-                aria-label="Переподключить источник сообщений"
-              >
-                <RefreshCw size={12} className={snapshot.connecting ? 'animate-spin' : ''} />
-              </button>
-              <button
-                type="button"
-                onClick={onHide}
-                className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-rose-300/10 hover:text-rose-200"
-                title="Скрыть блок «Мессенджеры»"
-                aria-label="Скрыть блок Мессенджеры"
-              >
-                <EyeOff size={12} />
-              </button>
-            </div>
-          }
+          onRefresh={retry}
+          refreshing={snapshot.connecting}
+          refreshTitle="Переподключить источник"
+          onHide={onHide}
+          hideTitle="Скрыть блок «Мессенджеры»"
         />
         <div className="flex min-h-[148px] flex-col items-center justify-center px-4 text-center">
           <p className="text-[11px] font-medium text-slate-300">Все вкладки скрыты</p>
@@ -177,8 +158,8 @@ export function MessengerWidget({
             </span>
           </div>
         }
-        action={
-          <div className="flex items-center gap-0.5">
+        extraAction={
+          <>
             {isWeb ? (
               <button
                 type="button"
@@ -200,26 +181,13 @@ export function MessengerWidget({
             >
               {tabsCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
             </button>
-            <button
-              type="button"
-              onClick={retry}
-              className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-200"
-              title="Переподключить источник"
-              aria-label="Переподключить источник сообщений"
-            >
-              <RefreshCw size={12} className={snapshot.connecting ? 'animate-spin' : ''} />
-            </button>
-            <button
-              type="button"
-              onClick={onHide}
-              className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-rose-300/10 hover:text-rose-200"
-              title="Скрыть блок «Мессенджеры»"
-              aria-label="Скрыть блок Мессенджеры"
-            >
-              <EyeOff size={12} />
-            </button>
-          </div>
+          </>
         }
+        onRefresh={retry}
+        refreshing={snapshot.connecting}
+        refreshTitle="Переподключить источник"
+        onHide={onHide}
+        hideTitle="Скрыть блок «Мессенджеры»"
       />
 
       {!tabsCollapsed ? (

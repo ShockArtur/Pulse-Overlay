@@ -15,10 +15,11 @@ import {
   CORNER_LABELS,
   DEFAULT_WEATHER_LOCATION,
   HOTKEY,
+  SECTION_LABELS,
   WEB_SERVICE_META,
   ZODIAC_META
 } from '../../../shared/defaults'
-import { formatHotkey } from '../utils/format'
+import { formatHotkey, formatIpcError } from '../utils/format'
 import { WebConnections } from './WebConnections'
 
 interface SettingsModalProps {
@@ -34,13 +35,6 @@ const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
   { id: 'messengers', label: 'Мессенджеры' },
   { id: 'content', label: 'Контент' }
 ]
-
-const SECTION_LABELS: Record<WidgetSection, string> = {
-  messengers: 'Мессенджеры',
-  news: 'Новости',
-  weather: 'Погода',
-  horoscope: 'Гороскоп'
-}
 
 const SOURCE_OPTIONS: Array<{ value: MessengerSource; title: string; hint: string }> = [
   { value: 'demo', title: 'Демо-данные', hint: 'Мок-сообщения, работают сразу' },
@@ -151,11 +145,7 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
           if (!alive) return
           setCityResults([])
           setCitySearching(false)
-          setCityError(
-            searchError instanceof Error
-              ? searchError.message.replace(/^Error invoking remote method '[^']+':\s*/i, '')
-              : 'Не удалось найти город'
-          )
+          setCityError(formatIpcError(searchError, 'Не удалось найти город'))
         })
     }, 300)
 

@@ -2,8 +2,6 @@ import type { JSX } from 'react'
 import {
   CloudSun,
   Droplets,
-  EyeOff,
-  RefreshCw,
   TriangleAlert,
   Wind
 } from 'lucide-react'
@@ -40,28 +38,11 @@ export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Ele
                   : ' · Open-Meteo'}
           </span>
         }
-        action={
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={refresh}
-              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
-              title="Обновить погоду"
-              aria-label="Обновить погоду"
-            >
-              <RefreshCw size={12} className={loading || refreshing ? 'animate-spin' : ''} />
-            </button>
-            <button
-              type="button"
-              onClick={onHide}
-              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-rose-300/10 hover:text-rose-200"
-              title="Скрыть блок «Погода»"
-              aria-label="Скрыть блок Погода"
-            >
-              <EyeOff size={12} />
-            </button>
-          </div>
-        }
+        onRefresh={refresh}
+        refreshing={loading || refreshing}
+        refreshTitle="Обновить погоду"
+        onHide={onHide}
+        hideTitle="Скрыть блок «Погода»"
       />
 
       {!data && loading ? (

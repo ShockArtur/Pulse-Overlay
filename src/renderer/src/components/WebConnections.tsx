@@ -59,7 +59,6 @@ export function WebConnections(): JSX.Element {
     setError(null)
     try {
       await window.widgetApi.webSessions.open(id)
-      setSessions(await window.widgetApi.webSessions.list())
     } catch (openError) {
       setError(openError instanceof Error ? openError.message : 'Не удалось открыть окно входа')
     } finally {
@@ -77,7 +76,6 @@ export function WebConnections(): JSX.Element {
     setError(null)
     try {
       await window.widgetApi.webSessions.logout(id)
-      setSessions(await window.widgetApi.webSessions.list())
     } catch (logoutError) {
       setError(logoutError instanceof Error ? logoutError.message : 'Не удалось выйти из сессии')
     } finally {

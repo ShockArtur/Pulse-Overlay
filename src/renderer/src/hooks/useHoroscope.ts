@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HoroscopeResult, ZodiacSign } from '../../../shared/types'
 import { HOROSCOPE_TTL_MS } from '../../../shared/defaults'
 import { FALLBACK_HOROSCOPES } from '../data/fallbackHoroscopes'
-import { localDateKey } from '../utils/format'
+import { formatIpcError, localDateKey } from '../utils/format'
 
 const CACHE_PREFIX = 'pulse:horoscope:v2:'
 const CHECK_INTERVAL_MS = 30 * 60 * 1000
@@ -74,11 +74,6 @@ function isCacheFresh(entry: CacheEntry | null): boolean {
   return true
 }
 
-function describeError(error: unknown): string {
-  if (!(error instanceof Error)) return 'Не удалось получить гороскоп'
-  return error.message.replace(/^Error invoking remote method '[^']+':\s*/i, '')
-}
-
 function fallbackResult(sign: ZodiacSign): HoroscopeResult {
   return {
     sign,
@@ -145,7 +140,7 @@ export function useHoroscope(sign: ZodiacSign) {
         })
       } catch (loadError) {
         if (!alive) return
-        const message = describeError(loadError)
+        const message = formatIpcError(loadError, 'Не удалось получить гороскоп')
         if (cached) {
           setState({
             data: cached.data,

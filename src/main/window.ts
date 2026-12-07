@@ -41,6 +41,7 @@ function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): v
 let mainWindow: BrowserWindow | null = null
 let quitting = false
 let currentOpacity = 1
+let currentCorner: Corner = 'top-right'
 let hovered = false
 
 export function getMainWindow(): BrowserWindow | null {
@@ -125,7 +126,8 @@ export function showMainWindow(): void {
   if (mainWindow.isMinimized()) mainWindow.restore()
   const display = cursorDisplay()
   if (!intersects(mainWindow.getBounds(), display.workArea)) {
-    mainWindow.setBounds(computeBounds('top-right', display.workArea))
+    mainWindow.setBounds(computeBounds(currentCorner, display.workArea))
+    applyRoundedShape(mainWindow)
   }
   mainWindow.show()
   mainWindow.focus()
@@ -139,7 +141,8 @@ export function toggleMainWindow(): void {
     if (!intersects(mainWindow.getBounds(), display.workArea)) {
       // The widget is visible on another monitor. The first hotkey press
       // should bring it to the current screen instead of hiding it.
-      mainWindow.setBounds(computeBounds('top-right', display.workArea))
+      mainWindow.setBounds(computeBounds(currentCorner, display.workArea))
+      applyRoundedShape(mainWindow)
       showMainWindow()
       return
     }
@@ -162,6 +165,7 @@ export function setWindowHover(hoveredValue: boolean): void {
 export function applyWindowSettings(settings: Settings, reposition = false): void {
   if (!mainWindow) return
   currentOpacity = settings.opacity
+  currentCorner = settings.corner
   try {
     mainWindow.setOpacity(hovered ? 1 : currentOpacity)
   } catch (error) {
@@ -289,6 +293,7 @@ export function createMainWindow(settings: Settings): BrowserWindow {
 
   mainWindow = window
   currentOpacity = settings.opacity
+  currentCorner = settings.corner
   hovered = false
   applyRoundedShape(window)
 

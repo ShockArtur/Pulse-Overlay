@@ -46,3 +46,9 @@ export function formatDateKey(dateKey: string): string {
 export function formatHotkey(hotkey: string): string {
   return hotkey.replace('CommandOrControl', 'Ctrl').replaceAll('+', ' + ')
 }
+
+export function formatIpcError(error: unknown, fallback: string): string {
+  if (!(error instanceof Error)) return fallback
+  const cleaned = error.message.replace(/^Error invoking remote method '[^']+':\s*/i, '').trim()
+  return cleaned || fallback
+}

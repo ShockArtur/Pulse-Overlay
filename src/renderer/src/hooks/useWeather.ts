@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { WeatherData, WeatherLocation } from '../../../shared/types'
+import { formatIpcError } from '../utils/format'
 
 const CACHE_PREFIX = 'pulse:weather:v1:'
 const CACHE_TTL_MS = 10 * 60 * 1000
@@ -34,11 +35,6 @@ function writeCache(location: WeatherLocation, data: WeatherData): void {
   } catch {
     // Storage may be disabled by policy; the block still works online.
   }
-}
-
-function errorMessage(error: unknown): string {
-  if (!(error instanceof Error)) return 'Не удалось загрузить погоду'
-  return error.message.replace(/^Error invoking remote method '[^']+':\s*/i, '')
 }
 
 export interface WeatherState {
@@ -85,7 +81,7 @@ export function useWeather(location: WeatherLocation): WeatherState {
         writeCache(location, next)
       } catch (loadError) {
         if (requestId.current !== id) return
-        setError(errorMessage(loadError))
+        setError(formatIpcError(loadError, 'Не удалось загрузить погоду'))
       } finally {
         if (requestId.current === id) {
           setLoading(false)

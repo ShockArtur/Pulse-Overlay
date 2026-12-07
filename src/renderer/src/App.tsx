@@ -13,14 +13,14 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { Settings, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
-import { HOTKEY, WINDOW_HEIGHT } from '../../shared/defaults'
+import { HOTKEY, SECTION_LABELS, WINDOW_HEIGHT } from '../../shared/defaults'
 import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
 import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
 import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
-import { formatHotkey } from './utils/format'
+import { formatHotkey, formatIpcError } from './utils/format'
 
 const hasBridge = typeof window !== 'undefined' && typeof window.widgetApi !== 'undefined'
 
@@ -29,13 +29,6 @@ const SECTION_ICONS: Record<WidgetSection, LucideIcon> = {
   news: Newspaper,
   weather: CloudSun,
   horoscope: Sparkles
-}
-
-const SECTION_LABELS: Record<WidgetSection, string> = {
-  messengers: 'Мессенджеры',
-  news: 'Новости',
-  weather: 'Погода',
-  horoscope: 'Гороскоп'
 }
 
 export default function App(): JSX.Element {
@@ -64,11 +57,7 @@ export default function App(): JSX.Element {
       })
       .catch((error: unknown) => {
         if (!alive) return
-        setLoadError(
-          error instanceof Error
-            ? error.message.replace(/^Error invoking remote method '[^']+':\s*/i, '')
-            : 'Не удалось загрузить настройки'
-        )
+        setLoadError(formatIpcError(error, 'Не удалось загрузить настройки'))
       })
     return () => {
       alive = false

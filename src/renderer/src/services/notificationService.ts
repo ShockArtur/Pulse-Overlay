@@ -1,7 +1,7 @@
-import type { MessengerSource, WebSessionState } from '../../../shared/types'
+import type { MessengerSource, WebServiceId, WebSessionState } from '../../../shared/types'
 import { MESSENGER_SOURCE_LABELS } from '../../../shared/defaults'
 
-export type MessengerId = 'max' | 'telegram' | 'vk' | 'whatsapp'
+export type MessengerId = WebServiceId
 
 export interface MessengerMeta {
   id: MessengerId

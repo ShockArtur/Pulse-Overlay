@@ -1,4 +1,4 @@
-import type { Corner, Settings, WeatherLocation, WebServiceId, ZodiacSign } from './types'
+import type { Corner, Settings, WeatherLocation, WebServiceId, WidgetSection, ZodiacSign } from './types'
 
 export const WINDOW_WIDTH = 380
 export const WINDOW_HEIGHT = 750
@@ -46,6 +46,13 @@ export const CORNER_LABELS: Record<Corner, string> = {
   'top-right': 'Справа сверху',
   'bottom-left': 'Слева снизу',
   'bottom-right': 'Справа снизу'
+}
+
+export const SECTION_LABELS: Record<WidgetSection, string> = {
+  messengers: 'Мессенджеры',
+  news: 'Новости',
+  weather: 'Погода',
+  horoscope: 'Гороскоп'
 }
 
 export const MESSENGER_SOURCE_LABELS = {

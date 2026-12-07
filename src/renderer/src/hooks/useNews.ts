@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { NewsFeedError, NewsItem } from '../../../shared/types'
 import { NEWS_REFRESH_MS } from '../../../shared/defaults'
-
-function describeError(error: unknown): string {
-  if (!(error instanceof Error)) return 'Не удалось загрузить новости'
-  return error.message.replace(/^Error invoking remote method '[^']+':\s*/i, '')
-}
+import { formatIpcError } from '../utils/format'
 
 export function useNews(feeds: string[]) {
   const feedKey = feeds.join('\n')
@@ -36,7 +32,7 @@ export function useNews(feeds: string[]) {
         setFetchedAt(result.fetchedAt)
       } catch (loadError) {
         if (!alive) return
-        setError(describeError(loadError))
+        setError(formatIpcError(loadError, 'Не удалось загрузить новости'))
         setErrors([])
       } finally {
         if (alive) {

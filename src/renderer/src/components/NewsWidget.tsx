@@ -1,5 +1,5 @@
 import type { JSX, MouseEvent } from 'react'
-import { ExternalLink, EyeOff, Newspaper, RefreshCw, TriangleAlert } from 'lucide-react'
+import { ExternalLink, Newspaper, TriangleAlert } from 'lucide-react'
 import { useNews } from '../hooks/useNews'
 import { formatRelative } from '../utils/format'
 import { SectionHeader } from './SectionHeader'
@@ -42,28 +42,11 @@ export function NewsWidget({ feeds, onHide }: NewsWidgetProps): JSX.Element {
             <span className="text-[10px] text-slate-400">RSS · каждые 15 минут</span>
           )
         }
-        action={
-          <div className="flex items-center gap-0.5">
-            <button
-              type="button"
-              onClick={refresh}
-              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-200"
-              title="Обновить новости"
-              aria-label="Обновить новости"
-            >
-              <RefreshCw size={12} className={refreshing || loading ? 'animate-spin' : ''} />
-            </button>
-            <button
-              type="button"
-              onClick={onHide}
-              className="flex size-6 items-center justify-center rounded-md text-slate-500 transition hover:bg-rose-300/10 hover:text-rose-200"
-              title="Скрыть блок «Новости»"
-              aria-label="Скрыть блок Новости"
-            >
-              <EyeOff size={12} />
-            </button>
-          </div>
-        }
+        onRefresh={refresh}
+        refreshing={refreshing || loading}
+        refreshTitle="Обновить новости"
+        onHide={onHide}
+        hideTitle="Скрыть блок «Новости»"
       />
 
       {loading && items.length === 0 ? (
