@@ -7,11 +7,12 @@ import { resourcePath, resetWindowPosition, showMainWindow, toggleMainWindow } f
 let tray: Tray | null = null
 
 function loadTrayImage(): NativeImage {
-  const candidates = ['tray.png', 'icon.png']
+  const candidates = process.platform === 'win32' ? ['icon.png', 'tray.png'] : ['tray.png', 'icon.png']
+  const size = process.platform === 'win32' ? 32 : 16
   for (const fileName of candidates) {
     const image = nativeImage.createFromPath(resourcePath(fileName))
     if (!image.isEmpty()) {
-      return image.resize({ width: 16, height: 16, quality: 'best' })
+      return image.resize({ width: size, height: size, quality: 'best' })
     }
   }
   console.error('[tray] Не удалось загрузить ни tray.png, ни icon.png')
