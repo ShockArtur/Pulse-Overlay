@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { NewsFeedError, NewsItem } from '../../../shared/types'
-import { NEWS_REFRESH_MS } from '../../../shared/defaults'
+import { DEFAULT_NEWS_REFRESH_SEC } from '../../../shared/defaults'
 import { formatIpcError } from '../utils/format'
 
-export function useNews(feeds: string[], limit = 5) {
+export function useNews(feeds: string[], limit = 5, refreshSec = DEFAULT_NEWS_REFRESH_SEC) {
   const feedKey = feeds.join('\n')
   const feedList = useMemo(() => (feedKey ? feedKey.split('\n') : []), [feedKey])
   const [items, setItems] = useState<NewsItem[]>([])
@@ -14,6 +14,7 @@ export function useNews(feeds: string[], limit = 5) {
   const [fetchedAt, setFetchedAt] = useState<string | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
   const loadedOnce = useRef(false)
+  const refreshMs = Math.max(5_000, refreshSec * 1000)
 
   useEffect(() => {
     let alive = true
@@ -39,17 +40,17 @@ export function useNews(feeds: string[], limit = 5) {
           loadedOnce.current = true
           setLoading(false)
           setRefreshing(false)
+          timer = window.setTimeout(() => void load(), refreshMs)
         }
       }
     }
 
     void load()
-    timer = window.setInterval(() => void load(), NEWS_REFRESH_MS)
     return () => {
       alive = false
-      if (timer !== undefined) window.clearInterval(timer)
+      if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [feedList, limit, refreshToken])
+  }, [feedList, limit, refreshMs, refreshToken])
 
   const refresh = useCallback(() => setRefreshToken((value) => value + 1), [])
 

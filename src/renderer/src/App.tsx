@@ -303,6 +303,7 @@ export default function App(): JSX.Element {
           <NewsWidget
             feeds={settings.rssFeeds}
             limit={settings.newsLimit}
+            refreshSec={settings.newsRefreshSec}
             onHide={() => void hideSection('news')}
           />
         )

@@ -14,15 +14,17 @@ import { CORNERS, WEB_SERVICES, WIDGET_SECTIONS, ZODIAC_SIGNS } from '../../../s
 import {
   CORNER_LABELS,
   DEFAULT_NEWS_LIMIT,
+  DEFAULT_NEWS_REFRESH_SEC,
   DEFAULT_WEATHER_LOCATION,
   HOTKEY,
   MAX_NEWS_LIMIT,
   MIN_NEWS_LIMIT,
+  NEWS_REFRESH_OPTIONS_SEC,
   SECTION_LABELS,
   WEB_SERVICE_META,
   ZODIAC_META
 } from '../../../shared/defaults'
-import { formatHotkey, formatIpcError } from '../utils/format'
+import { formatHotkey, formatIpcError, formatRefreshInterval } from '../utils/format'
 import { WebConnections } from './WebConnections'
 
 interface SettingsModalProps {
@@ -172,6 +174,14 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
   const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
   const newsLimit = draft.newsLimit ?? DEFAULT_NEWS_LIMIT
   const newsLimitProgress = `${((newsLimit - MIN_NEWS_LIMIT) / (MAX_NEWS_LIMIT - MIN_NEWS_LIMIT)) * 100}%`
+  const newsRefreshSec = draft.newsRefreshSec ?? DEFAULT_NEWS_REFRESH_SEC
+  const newsRefreshIndex = NEWS_REFRESH_OPTIONS_SEC.reduce((bestIdx, value, idx) =>
+    Math.abs(value - newsRefreshSec) < Math.abs(NEWS_REFRESH_OPTIONS_SEC[bestIdx] - newsRefreshSec)
+      ? idx
+      : bestIdx,
+    0
+  )
+  const newsRefreshProgress = `${(newsRefreshIndex / (NEWS_REFRESH_OPTIONS_SEC.length - 1)) * 100}%`
   const hiddenMessengers = draft.hiddenMessengers ?? []
   const hiddenSections = draft.hiddenSections ?? []
   const weatherLocation = draft.weatherLocation ?? DEFAULT_WEATHER_LOCATION
@@ -207,6 +217,7 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
       const saved = await window.widgetApi.settings.save({
         rssFeeds: parsed.feeds,
         newsLimit: draft.newsLimit,
+        newsRefreshSec: draft.newsRefreshSec,
         zodiacSign: draft.zodiacSign,
         opacity: draft.opacity,
         alwaysOnTop: draft.alwaysOnTop,
@@ -604,6 +615,37 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
                 className="mt-2 w-full"
                 style={{ '--range-progress': newsLimitProgress } as CSSProperties}
               />
+
+              <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5">
+                <label htmlFor="news-refresh-range" className="text-[10px] text-slate-300">
+                  Обновление новостей
+                </label>
+                <span className="font-mono text-[10px] tabular-nums text-cyan-200/90">
+                  {formatRefreshInterval(newsRefreshSec)}
+                </span>
+              </div>
+              <input
+                id="news-refresh-range"
+                type="range"
+                min={0}
+                max={NEWS_REFRESH_OPTIONS_SEC.length - 1}
+                step={1}
+                value={newsRefreshIndex}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    newsRefreshSec: NEWS_REFRESH_OPTIONS_SEC[Number(event.target.value)]
+                  })
+                }
+                className="mt-2 w-full"
+                style={{ '--range-progress': newsRefreshProgress } as CSSProperties}
+              />
+              <div className="mt-1 flex justify-between text-[8.5px] text-slate-500">
+                <span>5 сек</span>
+                <span>30 сек</span>
+                <span>5 мин</span>
+                <span>10 мин</span>
+              </div>
             </div>
             <textarea
               value={feedsText}

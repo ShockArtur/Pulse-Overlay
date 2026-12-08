@@ -16,7 +16,13 @@ import type {
   WidgetSection,
   ZodiacSign
 } from '../shared/types'
-import { createDefaultSettings, MAX_NEWS_LIMIT, MIN_NEWS_LIMIT } from '../shared/defaults'
+import {
+  createDefaultSettings,
+  DEFAULT_NEWS_REFRESH_SEC,
+  MAX_NEWS_LIMIT,
+  MIN_NEWS_LIMIT,
+  NEWS_REFRESH_OPTIONS_SEC
+} from '../shared/defaults'
 import { normalizeWeatherLocation } from './weather'
 
 const MAX_FEEDS = 8
@@ -77,9 +83,22 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
     Math.max(MIN_NEWS_LIMIT, Math.round(Number.isFinite(rawNewsLimit) ? rawNewsLimit : base.newsLimit))
   )
 
+  const minRefresh = NEWS_REFRESH_OPTIONS_SEC[0]
+  const maxRefresh = NEWS_REFRESH_OPTIONS_SEC[NEWS_REFRESH_OPTIONS_SEC.length - 1]
+  const rawRefresh =
+    typeof candidate.newsRefreshSec === 'number' ? candidate.newsRefreshSec : base.newsRefreshSec
+  const newsRefreshSec = Math.min(
+    maxRefresh,
+    Math.max(
+      minRefresh,
+      Math.round(Number.isFinite(rawRefresh) ? rawRefresh : DEFAULT_NEWS_REFRESH_SEC)
+    )
+  )
+
   return {
     rssFeeds: normalizeFeedList(candidate.rssFeeds, base.rssFeeds),
     newsLimit,
+    newsRefreshSec,
     zodiacSign: isOneOf(ZODIAC_SIGNS, candidate.zodiacSign)
       ? (candidate.zodiacSign as ZodiacSign)
       : base.zodiacSign,

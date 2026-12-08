@@ -102,6 +102,8 @@ export interface Settings {
   rssFeeds: string[]
   /** Number of news items displayed in the widget (1..15). */
   newsLimit: number
+  /** News auto-refresh interval in seconds (5..600). */
+  newsRefreshSec: number
   zodiacSign: ZodiacSign
   /** Whole-window opacity, 0.55..1. */
   opacity: number

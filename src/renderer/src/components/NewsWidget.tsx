@@ -1,7 +1,7 @@
 import type { JSX, MouseEvent } from 'react'
 import { ExternalLink, Newspaper, TriangleAlert } from 'lucide-react'
 import { useNews } from '../hooks/useNews'
-import { formatRelative } from '../utils/format'
+import { formatRefreshInterval, formatRelative } from '../utils/format'
 import { SectionHeader } from './SectionHeader'
 
 function SkeletonItem(): JSX.Element {
@@ -16,11 +16,16 @@ function SkeletonItem(): JSX.Element {
 interface NewsWidgetProps {
   feeds: string[]
   limit: number
+  refreshSec: number
   onHide: () => void
 }
 
-export function NewsWidget({ feeds, limit, onHide }: NewsWidgetProps): JSX.Element {
-  const { items, errors, loading, refreshing, error, fetchedAt, refresh } = useNews(feeds, limit)
+export function NewsWidget({ feeds, limit, refreshSec, onHide }: NewsWidgetProps): JSX.Element {
+  const { items, errors, loading, refreshing, error, fetchedAt, refresh } = useNews(
+    feeds,
+    limit,
+    refreshSec
+  )
 
   const openLink = (event: MouseEvent<HTMLAnchorElement>, url: string): void => {
     event.preventDefault()
@@ -40,7 +45,9 @@ export function NewsWidget({ feeds, limit, onHide }: NewsWidgetProps): JSX.Eleme
               обновлено {formatRelative(fetchedAt)}
             </span>
           ) : (
-            <span className="text-[10px] text-slate-400">RSS · каждые 15 минут</span>
+            <span className="text-[10px] text-slate-400">
+              каждые {formatRefreshInterval(refreshSec)}
+            </span>
           )
         }
         onRefresh={refresh}

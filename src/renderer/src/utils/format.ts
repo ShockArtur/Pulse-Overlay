@@ -52,3 +52,9 @@ export function formatIpcError(error: unknown, fallback: string): string {
   const cleaned = error.message.replace(/^Error invoking remote method '[^']+':\s*/i, '').trim()
   return cleaned || fallback
 }
+
+export function formatRefreshInterval(seconds: number): string {
+  if (seconds < 60) return `${seconds} сек`
+  const minutes = seconds / 60
+  return Number.isInteger(minutes) ? `${minutes} мин` : `${minutes.toFixed(1).replace('.', ',')} мин`
+}

@@ -8,7 +8,11 @@ export const HOTKEY_ALT = 'CommandOrControl+Shift+M'
 export const HOTKEY_QUIT = 'CommandOrControl+Shift+Q'
 export const HOTKEY_QUIT_ALT = 'CommandOrControl+Alt+Q'
 
-export const NEWS_REFRESH_MS = 15 * 60 * 1000
+export const NEWS_REFRESH_OPTIONS_SEC = [
+  5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300, 360, 420, 480, 540, 600
+] as const
+export const DEFAULT_NEWS_REFRESH_SEC = 300
+export const NEWS_REFRESH_MS = DEFAULT_NEWS_REFRESH_SEC * 1000
 export const HOROSCOPE_TTL_MS = 24 * 60 * 60 * 1000
 
 export const DEFAULT_NEWS_LIMIT = 5
@@ -106,6 +110,7 @@ export function createDefaultSettings(): Settings {
   return {
     rssFeeds: [...DEFAULT_RSS_FEEDS],
     newsLimit: DEFAULT_NEWS_LIMIT,
+    newsRefreshSec: DEFAULT_NEWS_REFRESH_SEC,
     zodiacSign: 'leo',
     opacity: 0.92,
     alwaysOnTop: true,
