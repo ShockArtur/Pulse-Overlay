@@ -24,11 +24,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck and build
-        run: npm run build
-
-      - name: Package Windows unpacked and installer
-        run: npx electron-builder --win nsis --publish never
+      - name: Typecheck, build and package unpacked
+        run: npm run pack
 
       - name: Create portable zip
         shell: pwsh
@@ -39,9 +36,5 @@ jobs:
       - name: Upload assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            dist/Pulse-Overlay-portable.zip
-            dist/*.exe
-            dist/*.blockmap
-            dist/latest.yml
+          files: dist/Pulse-Overlay-portable.zip
           generate_release_notes: true
