@@ -171,10 +171,10 @@ export async function openWebSession(
   window.on('close', (event) => {
     if (runtime.allowClose) return
     event.preventDefault()
-    // Keep the web client alive (and visible in the taskbar) instead of
-    // silently hiding it: a vanished login window looks like a crash.
+    // Hide the web client so it keeps running in the background without
+    // cluttering the taskbar; it can be reopened from the widget anytime.
     void flushSession(window.webContents.session)
-    window.minimize()
+    window.hide()
   })
 
   window.on('minimize', () => {
