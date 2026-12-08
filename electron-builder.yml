@@ -24,6 +24,10 @@ extraFiles:
   - from: launchers/README.txt
     to: README.txt
 asar: true
+publish:
+  provider: github
+  owner: ShockArtur
+  repo: Pulse-Overlay
 win:
   target:
     - target: nsis

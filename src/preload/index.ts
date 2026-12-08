@@ -39,6 +39,7 @@ const api: WidgetApi = {
   },
   app: {
     getInfo: () => ipcRenderer.invoke('app:get-info'),
+    checkUpdates: () => ipcRenderer.invoke('app:check-updates'),
     openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
     quit: () => ipcRenderer.invoke('app:quit')
   },

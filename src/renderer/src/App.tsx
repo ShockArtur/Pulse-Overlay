@@ -3,15 +3,17 @@ import type { JSX } from 'react'
 import {
   Activity,
   CloudSun,
+  Download,
   GripVertical,
   MessagesSquare,
   Newspaper,
   RefreshCw,
   Sparkles,
-  TriangleAlert
+  TriangleAlert,
+  X
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { Settings, WidgetSection, ZodiacSign } from '../../shared/types'
+import type { Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
 import { HOTKEY, RELEASE_NOTES, SECTION_LABELS, WINDOW_HEIGHT } from '../../shared/defaults'
 import { Header } from './components/Header'
@@ -37,6 +39,8 @@ export default function App(): JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [horoscopeOpen, setHoroscopeOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
+  const [updateDismissed, setUpdateDismissed] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
   const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
@@ -81,6 +85,23 @@ export default function App(): JSX.Element {
   useEffect(() => {
     if (!hasBridge) return
     return window.widgetApi.events.onOpenSettings(() => setSettingsOpen(true))
+  }, [])
+
+  useEffect(() => {
+    if (!hasBridge) return
+    let alive = true
+    const timer = window.setTimeout(() => {
+      void window.widgetApi.app
+        .checkUpdates()
+        .then((info) => {
+          if (alive && info.available) setUpdateInfo(info)
+        })
+        .catch(() => undefined)
+    }, 4000)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
   }, [])
 
   const openSettings = useCallback(() => {
@@ -193,6 +214,7 @@ export default function App(): JSX.Element {
     schedule()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(schedule)
+    if (headerRef.current) observer.observe(headerRef.current)
     if (contentRef.current) observer.observe(contentRef.current)
     if (dockRef.current) observer.observe(dockRef.current)
     return () => {
@@ -321,6 +343,33 @@ export default function App(): JSX.Element {
           onToggleAlwaysOnTop={() => void toggleAlwaysOnTop()}
           onOpenSettings={openSettings}
         />
+        {updateInfo?.available && !updateDismissed ? (
+          <div className="flex items-center justify-between gap-2 border-b border-cyan-300/20 bg-cyan-400/10 px-3.5 py-1.5 text-[10px] text-cyan-100">
+            <span className="truncate">
+              Доступно обновление <span className="font-mono font-semibold">v{updateInfo.latestVersion}</span>
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  void window.widgetApi.app.openExternal(updateInfo.releaseUrl)
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-cyan-300/30 bg-cyan-300/15 px-2 py-0.5 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/25"
+              >
+                <Download size={10} />
+                Скачать
+              </button>
+              <button
+                type="button"
+                onClick={() => setUpdateDismissed(true)}
+                className="flex size-5 items-center justify-center rounded text-cyan-200/70 transition hover:bg-white/10 hover:text-white"
+                aria-label="Скрыть уведомление об обновлении"
+              >
+                <X size={11} />
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <main

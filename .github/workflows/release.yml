@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and build
+        run: npm run build
+
+      - name: Package Windows unpacked and installer
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Create portable zip
+        shell: pwsh
+        run: |
+          $items = Get-ChildItem "dist\win-unpacked" -Exclude "pulse-profile" | Select-Object -ExpandProperty FullName
+          Compress-Archive -Path $items -DestinationPath "dist\Pulse-Overlay-portable.zip" -CompressionLevel Optimal
+
+      - name: Upload assets to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Pulse-Overlay-portable.zip
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest.yml
+          generate_release_notes: true

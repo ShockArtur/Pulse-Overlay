@@ -8,6 +8,7 @@ import { getNotificationCapabilities } from './integrations'
 import { fetchNews } from './news'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
+import { checkForUpdates } from './updater'
 import {
   fetchWeather,
   parseWeatherLocation,
@@ -170,4 +171,6 @@ export function registerIpcHandlers(store: SettingsStore): void {
     hotkey: HOTKEY,
     userDataPath: app.getPath('userData')
   }))
+
+  handle('app:check-updates', () => checkForUpdates())
 }

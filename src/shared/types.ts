@@ -174,6 +174,14 @@ export interface AppInfo {
   userDataPath: string
 }
 
+export interface UpdateInfo {
+  available: boolean
+  currentVersion: string
+  latestVersion: string
+  releaseUrl: string
+  downloadUrl: string | null
+}
+
 /**
  * Typed bridge exposed by the preload script as `window.widgetApi`.
  * The renderer never gets direct access to Node or Electron.
@@ -213,6 +221,7 @@ export interface WidgetApi {
   }
   app: {
     getInfo: () => Promise<AppInfo>
+    checkUpdates: () => Promise<UpdateInfo>
     openExternal: (url: string) => Promise<void>
     quit: () => Promise<void>
   }
