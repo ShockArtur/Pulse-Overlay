@@ -87,7 +87,7 @@ export const WEB_SERVICE_META: Record<
 }
 
 export const RELEASE_NOTES = {
-  version: '0.1.0',
+  version: '0.1.1',
   features: [
     'Мессенджеры: web-сессии MAX, Telegram, VK и WhatsApp в фоне',
     'Новости: RSS/Atom-ленты и публичные Telegram-каналы (1–15 строк)',
