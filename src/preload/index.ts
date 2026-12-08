@@ -21,7 +21,8 @@ const api: WidgetApi = {
     hide: () => ipcRenderer.invoke('window:hide'),
     resetPosition: (corner) => ipcRenderer.invoke('window:reset-position', corner),
     setContentHeight: (height) => ipcRenderer.invoke('window:set-content-height', height),
-    setHoverOpacity: (hovered) => ipcRenderer.invoke('window:set-hover-opacity', hovered)
+    setHoverOpacity: (hovered) => ipcRenderer.invoke('window:set-hover-opacity', hovered),
+    previewOpacity: (opacity) => ipcRenderer.invoke('window:preview-opacity', opacity)
   },
   integrations: {
     getNotificationCapabilities: () => ipcRenderer.invoke('integrations:capabilities')

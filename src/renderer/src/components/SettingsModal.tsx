@@ -98,6 +98,12 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
   const [cityError, setCityError] = useState<string | null>(null)
 
   useEffect(() => {
+    return () => {
+      void window.widgetApi.window.previewOpacity(null)
+    }
+  }, [])
+
+  useEffect(() => {
     if (!confirmReset) return
     const timer = window.setTimeout(() => setConfirmReset(false), 3500)
     return () => window.clearTimeout(timer)
@@ -355,7 +361,12 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
             <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
               Внешний вид и позиция
             </h3>
-            <div className="glass-inset rounded-xl px-3 py-2.5">
+            <div
+              className="glass-inset rounded-xl px-3 py-2.5"
+              onMouseLeave={() => {
+                void window.widgetApi.window.previewOpacity(null)
+              }}
+            >
               <div className="flex items-center justify-between">
                 <label htmlFor="opacity-range" className="text-[10px] text-slate-400">
                   Прозрачность окна
@@ -371,9 +382,11 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
                 max={100}
                 step={1}
                 value={Math.round(draft.opacity * 100)}
-                onChange={(event) =>
-                  setDraft({ ...draft, opacity: Number(event.target.value) / 100 })
-                }
+                onChange={(event) => {
+                  const next = Number(event.target.value) / 100
+                  setDraft({ ...draft, opacity: next })
+                  void window.widgetApi.window.previewOpacity(next)
+                }}
                 className="mt-2.5 w-full"
                 style={{ '--range-progress': opacityProgress } as CSSProperties}
               />

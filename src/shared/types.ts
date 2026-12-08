@@ -211,6 +211,8 @@ export interface WidgetApi {
     setContentHeight: (height: number) => Promise<void>
     /** While hovering, the widget becomes fully opaque; false restores settings.opacity. */
     setHoverOpacity: (hovered: boolean) => Promise<void>
+    /** Temporarily preview window opacity while dragging the slider; null restores normal mode. */
+    previewOpacity: (opacity: number | null) => Promise<void>
   }
   integrations: {
     getNotificationCapabilities: () => Promise<NotificationCapabilities>

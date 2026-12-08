@@ -41,6 +41,7 @@ function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): v
 let mainWindow: BrowserWindow | null = null
 let quitting = false
 let currentOpacity = 1
+let previewOpacity: number | null = null
 let currentCorner: Corner = 'top-right'
 let hovered = false
 
@@ -152,25 +153,34 @@ export function toggleMainWindow(): void {
   }
 }
 
-export function setWindowHover(hoveredValue: boolean): void {
-  hovered = hoveredValue
+function syncWindowOpacity(): void {
   if (!mainWindow) return
+  const target = previewOpacity ?? (hovered ? 1 : currentOpacity)
   try {
-    mainWindow.setOpacity(hovered ? 1 : currentOpacity)
+    mainWindow.setOpacity(target)
   } catch (error) {
     console.warn('[window] setOpacity не поддерживается платформой:', error)
   }
+}
+
+export function setWindowHover(hoveredValue: boolean): void {
+  hovered = hoveredValue
+  syncWindowOpacity()
+}
+
+export function setWindowPreviewOpacity(opacity: number | null): void {
+  previewOpacity =
+    typeof opacity === 'number' && Number.isFinite(opacity)
+      ? Math.min(1, Math.max(0.55, opacity))
+      : null
+  syncWindowOpacity()
 }
 
 export function applyWindowSettings(settings: Settings, reposition = false): void {
   if (!mainWindow) return
   currentOpacity = settings.opacity
   currentCorner = settings.corner
-  try {
-    mainWindow.setOpacity(hovered ? 1 : currentOpacity)
-  } catch (error) {
-    console.warn('[window] setOpacity не поддерживается платформой:', error)
-  }
+  syncWindowOpacity()
 
   if (settings.alwaysOnTop) {
     mainWindow.setAlwaysOnTop(true, 'screen-saver')

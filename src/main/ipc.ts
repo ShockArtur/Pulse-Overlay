@@ -20,7 +20,8 @@ import {
   openExternalSafely,
   resetWindowPosition,
   resizeWindowToContent,
-  setWindowHover
+  setWindowHover,
+  setWindowPreviewOpacity
 } from './window'
 import {
   getWebSessionStates,
@@ -154,6 +155,13 @@ export function registerIpcHandlers(store: SettingsStore): void {
   handle('window:set-hover-opacity', (_event, rawHovered) => {
     if (typeof rawHovered !== 'boolean') throw new Error('Некорректное состояние hover')
     setWindowHover(rawHovered)
+  })
+
+  handle('window:preview-opacity', (_event, rawOpacity) => {
+    if (rawOpacity !== null && (typeof rawOpacity !== 'number' || !Number.isFinite(rawOpacity))) {
+      throw new Error('Некорректная прозрачность предпросмотра')
+    }
+    setWindowPreviewOpacity(rawOpacity)
   })
 
   handle('app:open-external', async (_event, rawUrl) => {
