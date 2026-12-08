@@ -138,9 +138,24 @@ export async function openWebSession(
   runtimes.set(id, runtime)
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) return { action: 'allow' }
+    if (url === '' || url === 'about:blank' || url.startsWith('https://')) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          autoHideMenuBar: true
+        }
+      }
+    }
     void shell.openExternal(url).catch(() => undefined)
     return { action: 'deny' }
+  })
+
+  window.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return
+    if (input.key === 'F5' || ((input.control || input.meta) && input.key.toLowerCase() === 'r')) {
+      event.preventDefault()
+      window.webContents.reloadIgnoringCache()
+    }
   })
 
   window.webContents.on('page-title-updated', (_event, title) => {

@@ -78,7 +78,7 @@ export const WEB_SERVICE_META: Record<
     url: 'https://web.telegram.org/k/',
     partition: 'persist:pulse-web-telegram'
   },
-  vk: { name: 'ВКонтакте', url: 'https://vk.com/im', partition: 'persist:pulse-web-vk' },
+  vk: { name: 'ВКонтакте', url: 'https://web.vk.me/', partition: 'persist:pulse-web-vk' },
   whatsapp: {
     name: 'WhatsApp',
     url: 'https://web.whatsapp.com/',
