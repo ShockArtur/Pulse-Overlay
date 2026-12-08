@@ -32,7 +32,7 @@ function assertTrustedSender(event: IpcMainInvokeEvent): void {
   const url = event.senderFrame?.url ?? ''
   const trusted =
     url.startsWith('file://') ||
-    /^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(url)
+    (!app.isPackaged && /^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(url))
   if (!trusted) throw new Error('IPC-запрос отклонён: недоверенный источник')
 }
 
