@@ -39,6 +39,8 @@ export const MIN_NEWS_LIMIT = 1
 export const MAX_NEWS_LIMIT = 15
 
 export const DEFAULT_MESSENGER_LIMIT = 5
+export const DEFAULT_MESSENGER_TAB_LIMIT = 3
+export const DEFAULT_MESSENGER_FEED_LIMIT = 5
 export const MIN_MESSENGER_LIMIT = 1
 export const MAX_MESSENGER_LIMIT = 15
 
@@ -181,6 +183,8 @@ export function createDefaultSettings(): Settings {
     systemNotificationFilter: 'messengers',
     messengerView: 'tabs',
     messengerLimit: DEFAULT_MESSENGER_LIMIT,
+    messengerTabLimit: DEFAULT_MESSENGER_TAB_LIMIT,
+    messengerFeedLimit: DEFAULT_MESSENGER_FEED_LIMIT,
     hiddenMessengers: [],
     enabledWebSessions: [],
     hiddenSections: [],

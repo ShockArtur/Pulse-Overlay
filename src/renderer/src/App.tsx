@@ -18,7 +18,8 @@ import type { LucideIcon } from 'lucide-react'
 import type { AccentTheme, DndStatus, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
 import {
-  DEFAULT_MESSENGER_LIMIT,
+  DEFAULT_MESSENGER_FEED_LIMIT,
+  DEFAULT_MESSENGER_TAB_LIMIT,
   HOTKEY,
   MAX_WINDOW_HEIGHT,
   MAX_WINDOW_WIDTH,
@@ -453,7 +454,11 @@ export default function App(): JSX.Element {
           <MessengerWidget
             source={settings.messengerSource}
             view={settings.messengerView ?? 'tabs'}
-            limit={settings.messengerLimit ?? DEFAULT_MESSENGER_LIMIT}
+            limit={
+              (settings.messengerView ?? 'tabs') === 'feed'
+                ? (settings.messengerFeedLimit ?? DEFAULT_MESSENGER_FEED_LIMIT)
+                : (settings.messengerTabLimit ?? DEFAULT_MESSENGER_TAB_LIMIT)
+            }
             hiddenMessengers={settings.hiddenMessengers}
             dndActive={dndStatus.active}
             onToggleView={() => void toggleMessengerView()}

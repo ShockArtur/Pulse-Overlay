@@ -40,7 +40,8 @@ import {
   ACCENT_THEME_META,
   CORNER_LABELS,
   DEFAULT_DND_SETTINGS,
-  DEFAULT_MESSENGER_LIMIT,
+  DEFAULT_MESSENGER_FEED_LIMIT,
+  DEFAULT_MESSENGER_TAB_LIMIT,
   DEFAULT_NEWS_LIMIT,
   DEFAULT_NEWS_REFRESH_SEC,
   DEFAULT_TRAFFIC_LOCATION,
@@ -292,7 +293,11 @@ export function SettingsModal({
   const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
   const newsLimit = draft.newsLimit ?? DEFAULT_NEWS_LIMIT
   const newsLimitProgress = `${((newsLimit - MIN_NEWS_LIMIT) / (MAX_NEWS_LIMIT - MIN_NEWS_LIMIT)) * 100}%`
-  const messengerLimit = draft.messengerLimit ?? DEFAULT_MESSENGER_LIMIT
+  const activeMessengerView = draft.messengerView ?? 'tabs'
+  const messengerLimit =
+    activeMessengerView === 'feed'
+      ? (draft.messengerFeedLimit ?? DEFAULT_MESSENGER_FEED_LIMIT)
+      : (draft.messengerTabLimit ?? DEFAULT_MESSENGER_TAB_LIMIT)
   const messengerLimitProgress = `${((messengerLimit - MIN_MESSENGER_LIMIT) / (MAX_MESSENGER_LIMIT - MIN_MESSENGER_LIMIT)) * 100}%`
   const newsRefreshSec = draft.newsRefreshSec ?? DEFAULT_NEWS_REFRESH_SEC
   const newsRefreshIndex = NEWS_REFRESH_OPTIONS_SEC.reduce((bestIdx, value, idx) =>
@@ -463,7 +468,8 @@ export function SettingsModal({
         messengerSource: draft.messengerSource,
         systemNotificationFilter: draft.systemNotificationFilter ?? 'messengers',
         messengerView: draft.messengerView,
-        messengerLimit: draft.messengerLimit ?? DEFAULT_MESSENGER_LIMIT,
+        messengerTabLimit: draft.messengerTabLimit ?? DEFAULT_MESSENGER_TAB_LIMIT,
+        messengerFeedLimit: draft.messengerFeedLimit ?? DEFAULT_MESSENGER_FEED_LIMIT,
         hiddenMessengers: draft.hiddenMessengers,
         hiddenSections: draft.hiddenSections,
         sectionOrder: draft.sectionOrder,
@@ -1573,14 +1579,21 @@ export function SettingsModal({
                 max={MAX_MESSENGER_LIMIT}
                 step={1}
                 value={messengerLimit}
-                onChange={(event) =>
-                  setDraft({ ...draft, messengerLimit: Number(event.target.value) })
-                }
+                onChange={(event) => {
+                  const val = Number(event.target.value)
+                  setDraft(
+                    activeMessengerView === 'feed'
+                      ? { ...draft, messengerFeedLimit: val }
+                      : { ...draft, messengerTabLimit: val }
+                  )
+                }}
                 className="mt-2 w-full"
                 style={{ '--range-progress': messengerLimitProgress } as CSSProperties}
               />
               <p className="mt-1.5 text-[8.5px] text-slate-500">
-                Применяется и для вкладок, и для единой ленты в основном окне.
+                {activeMessengerView === 'feed'
+                  ? 'Для режима «Единая лента» в основном окне.'
+                  : 'Для режима «Вкладки» в основном окне.'}
               </p>
             </div>
           </section>

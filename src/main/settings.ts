@@ -29,7 +29,9 @@ import type {
 } from '../shared/types'
 import {
   createDefaultSettings,
+  DEFAULT_MESSENGER_FEED_LIMIT,
   DEFAULT_MESSENGER_LIMIT,
+  DEFAULT_MESSENGER_TAB_LIMIT,
   DEFAULT_NEWS_REFRESH_SEC,
   MAX_MESSENGER_LIMIT,
   MAX_NEWS_LIMIT,
@@ -226,20 +228,24 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
   const rawOpacity = typeof candidate.opacity === 'number' ? candidate.opacity : base.opacity
   const opacity = Math.min(1, Math.max(0.55, Number.isFinite(rawOpacity) ? rawOpacity : base.opacity))
 
-  const rawMessengerLimit =
-    typeof candidate.messengerLimit === 'number'
-      ? candidate.messengerLimit
-      : (base.messengerLimit ?? DEFAULT_MESSENGER_LIMIT)
-  const messengerLimit = Math.min(
-    MAX_MESSENGER_LIMIT,
-    Math.max(
-      MIN_MESSENGER_LIMIT,
-      Math.round(
-        Number.isFinite(rawMessengerLimit)
-          ? rawMessengerLimit
-          : (base.messengerLimit ?? DEFAULT_MESSENGER_LIMIT)
-      )
+  const clampMessengerLimit = (raw: unknown, fallback: number): number => {
+    const val = typeof raw === 'number' ? raw : fallback
+    return Math.min(
+      MAX_MESSENGER_LIMIT,
+      Math.max(MIN_MESSENGER_LIMIT, Math.round(Number.isFinite(val) ? val : fallback))
     )
+  }
+  const messengerLimit = clampMessengerLimit(
+    candidate.messengerLimit,
+    base.messengerLimit ?? DEFAULT_MESSENGER_LIMIT
+  )
+  const messengerTabLimit = clampMessengerLimit(
+    candidate.messengerTabLimit,
+    base.messengerTabLimit ?? DEFAULT_MESSENGER_TAB_LIMIT
+  )
+  const messengerFeedLimit = clampMessengerLimit(
+    candidate.messengerFeedLimit,
+    base.messengerFeedLimit ?? DEFAULT_MESSENGER_FEED_LIMIT
   )
   const rawNewsLimit = typeof candidate.newsLimit === 'number' ? candidate.newsLimit : base.newsLimit
   const newsLimit = Math.min(
@@ -314,6 +320,8 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
       ? (candidate.messengerView as MessengerView)
       : base.messengerView,
     messengerLimit,
+    messengerTabLimit,
+    messengerFeedLimit,
     hiddenMessengers: Array.isArray(candidate.hiddenMessengers)
       ? [
           ...new Set(
