@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { execFile, spawn } from 'node:child_process'
-import { createWriteStream, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -13,9 +14,21 @@ const execFileAsync = promisify(execFile)
 
 const RELEASES_LATEST_URL = 'https://api.github.com/repos/ShockArtur/Pulse-Overlay/releases/latest'
 const RELEASES_WEB_LATEST_URL = 'https://github.com/ShockArtur/Pulse-Overlay/releases/latest'
+const PORTABLE_ASSET_NAME = 'Pulse-Overlay-portable.zip'
 const LATEST_PORTABLE_ZIP_URL =
-  'https://github.com/ShockArtur/Pulse-Overlay/releases/latest/download/Pulse-Overlay-portable.zip'
+  `https://github.com/ShockArtur/Pulse-Overlay/releases/latest/download/${PORTABLE_ASSET_NAME}`
 const REQUEST_TIMEOUT_MS = 8_000
+const expectedSha256ByUrl = new Map<string, string>()
+
+async function computeFileSha256(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256')
+    const stream = createReadStream(filePath)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('end', () => resolve(hash.digest('hex').toLowerCase()))
+    stream.on('error', reject)
+  })
+}
 
 function parseSemver(raw: string): [number, number, number] | null {
   const clean = raw.trim().replace(/^v/i, '').split('-')[0]
@@ -90,7 +103,7 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
     const payload = (await response.json()) as {
       tag_name?: unknown
       html_url?: unknown
-      assets?: Array<{ name?: unknown; browser_download_url?: unknown }>
+      assets?: Array<{ name?: unknown; browser_download_url?: unknown; digest?: unknown }>
     }
 
     const tag = typeof payload.tag_name === 'string' ? payload.tag_name.trim() : ''
@@ -102,6 +115,12 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
 
     const assets = Array.isArray(payload.assets) ? payload.assets : []
     const preferredAsset =
+      assets.find(
+        (asset) =>
+          typeof asset.name === 'string' &&
+          asset.name.toLowerCase() === PORTABLE_ASSET_NAME.toLowerCase() &&
+          typeof asset.browser_download_url === 'string'
+      ) ??
       assets.find(
         (asset) =>
           typeof asset.name === 'string' &&
@@ -119,6 +138,17 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
       preferredAsset && typeof preferredAsset.browser_download_url === 'string'
         ? preferredAsset.browser_download_url
         : LATEST_PORTABLE_ZIP_URL
+
+    if (
+      preferredAsset &&
+      typeof preferredAsset.digest === 'string' &&
+      preferredAsset.digest.toLowerCase().startsWith('sha256:')
+    ) {
+      const hex = preferredAsset.digest.slice('sha256:'.length).trim().toLowerCase()
+      if (/^[0-9a-f]{64}$/.test(hex)) {
+        expectedSha256ByUrl.set(downloadUrl, hex)
+      }
+    }
 
     return {
       available: isNewerVersion(latestVersion, currentVersion),
@@ -211,6 +241,14 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
     clearTimeout(inactivityTimer)
   }
 
+  const expectedSha256 = expectedSha256ByUrl.get(downloadUrl)
+  if (expectedSha256) {
+    const actualSha256 = await computeFileSha256(zipPath)
+    if (actualSha256 !== expectedSha256) {
+      throw new Error('Ошибка проверки целостности обновления (SHA-256 не совпадает)')
+    }
+  }
+
   await execFileAsync(
     'powershell.exe',
     [
@@ -232,14 +270,22 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
     ? join(installRoot, 'Pulse Overlay Launcher.exe')
     : process.execPath
 
+  const backupDir = join(stageDir, 'backup')
   const scriptPath = join(stageDir, 'apply-update.cmd')
   const script = [
     '@echo off',
     'setlocal',
     'timeout /t 2 /nobreak >nul',
+    `robocopy "${installRoot}" "${backupDir}" /E /IS /IT /R:2 /W:1 >nul`,
     `robocopy "${sourceDir}" "${installRoot}" /E /IS /IT /R:5 /W:1 >nul`,
     `start "" "${relaunchTarget}"`,
-    'timeout /t 2 /nobreak >nul',
+    'timeout /t 5 /nobreak >nul',
+    'tasklist /FI "IMAGENAME eq Pulse Overlay.exe" 2>nul | find /I "Pulse Overlay.exe" >nul',
+    'if errorlevel 1 (',
+    `  robocopy "${backupDir}" "${installRoot}" /E /IS /IT /R:3 /W:1 >nul`,
+    `  start "" "${relaunchTarget}"`,
+    '  timeout /t 2 /nobreak >nul',
+    ')',
     `rmdir /s /q "${stageDir}" >nul 2>&1`
   ].join('\r\n')
   await writeFile(scriptPath, script, 'utf8')

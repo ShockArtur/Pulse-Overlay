@@ -170,6 +170,8 @@ export async function openWebSession(
   })
 
   window.webContents.on('did-finish-load', () => {
+    reloadAttempts = 0
+    clearUnresponsiveTimer()
     void flushSession(window.webContents.session)
     syncUnreadFromTitle()
     if (background) return
@@ -192,6 +194,26 @@ export async function openWebSession(
   })
 
   let reloadAttempts = 0
+  let unresponsiveTimer: ReturnType<typeof setTimeout> | null = null
+
+  const clearUnresponsiveTimer = (): void => {
+    if (unresponsiveTimer) {
+      clearTimeout(unresponsiveTimer)
+      unresponsiveTimer = null
+    }
+  }
+
+  const softReload = (reason: string): void => {
+    if (disposed || runtime.allowClose || window.isDestroyed()) return
+    if (reloadAttempts >= 3) return
+    reloadAttempts += 1
+    console.warn(`[web:${id}] soft reload (${reason}), attempt ${reloadAttempts}`)
+    setTimeout(() => {
+      if (!disposed && !runtime.allowClose && !window.isDestroyed()) {
+        window.webContents.reload()
+      }
+    }, 800)
+  }
   window.on('close', (event) => {
     if (runtime.allowClose) return
     event.preventDefault()
@@ -207,23 +229,30 @@ export async function openWebSession(
   })
 
   window.on('closed', () => {
+    clearUnresponsiveTimer()
     if (runtimes.get(id) === runtime) runtimes.delete(id)
     sendUpdate()
   })
 
   window.webContents.on('render-process-gone', (_event, details) => {
     console.error(`[web:${id}] renderer process gone:`, details.reason, details.exitCode)
-    if (disposed || runtime.allowClose || window.isDestroyed()) return
-    if (details.reason !== 'clean-exit' && reloadAttempts < 2) {
-      reloadAttempts += 1
-      setTimeout(() => {
-        if (!window.isDestroyed()) window.reload()
-      }, 800)
+    clearUnresponsiveTimer()
+    if (details.reason !== 'clean-exit') {
+      softReload(`render-process-gone:${details.reason}`)
     }
   })
 
-  window.webContents.on('unresponsive', () => {
-    console.warn(`[web:${id}] renderer unresponsive`)
+  window.on('unresponsive', () => {
+    console.warn(`[web:${id}] window unresponsive`)
+    clearUnresponsiveTimer()
+    unresponsiveTimer = setTimeout(() => {
+      unresponsiveTimer = null
+      softReload('unresponsive')
+    }, 6000)
+  })
+
+  window.on('responsive', () => {
+    clearUnresponsiveTimer()
   })
 
   window.webContents.on('did-fail-load', (_event, code, description, url) => {
