@@ -207,6 +207,22 @@ export function NewsWidget({
           <span className="text-slate-500">всего {totalCount}</span>
         </div>
       ) : null}
+
+      {items.length > 0 && error ? (
+        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.07] px-2 py-1 text-[9.5px] text-amber-100/85">
+          <span className="flex min-w-0 items-center gap-1.5 truncate">
+            <TriangleAlert size={11} className="shrink-0 text-amber-300" />
+            <span className="truncate">{error}</span>
+          </span>
+          <button
+            type="button"
+            onClick={refresh}
+            className="shrink-0 font-medium text-amber-200 underline decoration-amber-200/35 underline-offset-2 hover:text-amber-100"
+          >
+            Повторить
+          </button>
+        </div>
+      ) : null}
     </section>
   )
 }

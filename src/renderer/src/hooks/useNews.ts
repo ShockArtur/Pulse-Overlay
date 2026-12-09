@@ -26,6 +26,7 @@ export function useNews(
   const [refreshToken, setRefreshToken] = useState(0)
   const [clearedAt, setClearedAt] = useState<number | null>(null)
   const clearedAtRef = useRef<number | null>(null)
+  const hasItemsRef = useRef(false)
   const loadedOnce = useRef(false)
   const refreshMs = Math.max(5_000, refreshSec * 1000)
 
@@ -42,22 +43,38 @@ export function useNews(
         const result = await window.widgetApi.news.fetch(feedList, limit, priorityMap)
         if (!alive) return
         const cutoff = clearedAtRef.current
-        if (cutoff !== null) {
+        if (cutoff === null && result.items.length === 0 && result.errors.length > 0) {
+          setErrors(result.errors)
+          if (hasItemsRef.current) {
+            setError('Нет сети — показаны прошлые новости')
+          } else {
+            setItems([])
+            setTotalCount(0)
+          }
+        } else if (cutoff !== null) {
           const freshItems = result.items.filter((item) => {
             const ts = Date.parse(item.publishedAt)
             return Number.isFinite(ts) && ts > cutoff
           })
+          hasItemsRef.current = freshItems.length > 0
           setItems(freshItems)
           setTotalCount(freshItems.length)
+          setErrors(result.errors)
+          setFetchedAt(result.fetchedAt)
         } else {
+          hasItemsRef.current = result.items.length > 0
           setItems(result.items)
           setTotalCount(result.totalCount)
+          setErrors(result.errors)
+          setFetchedAt(result.fetchedAt)
         }
-        setErrors(result.errors)
-        setFetchedAt(result.fetchedAt)
       } catch (loadError) {
         if (!alive) return
-        setError(formatIpcError(loadError, 'Не удалось загрузить новости'))
+        setError(
+          hasItemsRef.current
+            ? 'Нет сети — показаны прошлые новости'
+            : formatIpcError(loadError, 'Не удалось загрузить новости')
+        )
         setErrors([])
       } finally {
         if (alive) {
@@ -81,9 +98,11 @@ export function useNews(
   const clear = useCallback(() => {
     const now = Date.now()
     clearedAtRef.current = now
+    hasItemsRef.current = false
     setClearedAt(now)
     setItems([])
     setTotalCount(0)
+    setError(null)
   }, [])
 
   const restore = useCallback(() => {
