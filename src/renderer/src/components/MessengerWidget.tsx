@@ -7,15 +7,18 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  LayoutGrid,
+  LayoutList,
   MessageCircle,
   MessageSquare,
   MessagesSquare,
   Send
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { MESSENGER_META } from '../services/notificationService'
 import type { MessengerId } from '../services/notificationService'
 import { useMessengerFeed } from '../hooks/useMessengerFeed'
-import type { MessengerSource, WebServiceId } from '../../../shared/types'
+import type { MessengerSource, MessengerView, WebServiceId } from '../../../shared/types'
 import { formatRelative, formatTime } from '../utils/format'
 import { SectionHeader } from './SectionHeader'
 
@@ -45,16 +48,24 @@ function SkeletonRow(): JSX.Element {
 
 interface MessengerWidgetProps {
   source: MessengerSource
+  view?: MessengerView
   hiddenMessengers?: WebServiceId[]
+  onToggleView?: () => void
   onOpenSettings: () => void
   onHide: () => void
 }
 
 const TAB_COLLAPSE_KEY = 'pulse:messenger-tabs-collapsed'
+const META_BY_ID = Object.fromEntries(MESSENGER_META.map((item) => [item.id, item])) as Record<
+  MessengerId,
+  (typeof MESSENGER_META)[number]
+>
 
 export function MessengerWidget({
   source,
+  view = 'tabs',
   hiddenMessengers = [],
+  onToggleView,
   onOpenSettings,
   onHide
 }: MessengerWidgetProps): JSX.Element {
@@ -161,16 +172,39 @@ export function MessengerWidget({
     )
   }
 
+  const isFeed = view === 'feed'
   const isFallback = snapshot.activeSource === 'demo' && snapshot.requestedSource !== 'demo'
-  const showSkeleton = snapshot.connecting && activeFeed.messages.length === 0
   const isWeb = snapshot.activeSource === 'web'
   const openedWebCount = snapshot.feeds.filter((feed) => feed.opened).length
+  const unifiedMessages = visibleFeeds
+    .flatMap((feed) => feed.messages)
+    .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
+    .slice(0, 5)
+  const totalUnread = visibleFeeds.reduce((sum, feed) => sum + feed.unread, 0)
+  const showSkeleton =
+    snapshot.connecting &&
+    (isFeed ? unifiedMessages.length === 0 : activeFeed.messages.length === 0)
   const noWebSessions =
     isWeb &&
     !snapshot.connecting &&
     openedWebCount === 0 &&
     visibleFeeds.every((feed) => feed.messages.length === 0)
-  const emptyActiveWeb = isWeb && !snapshot.connecting && !noWebSessions && activeFeed.messages.length === 0
+  const emptyActiveWeb =
+    !isFeed && isWeb && !snapshot.connecting && !noWebSessions && activeFeed.messages.length === 0
+  const emptyFeedWeb =
+    isFeed && isWeb && !snapshot.connecting && !noWebSessions && unifiedMessages.length === 0
+
+  const canClear = isFeed
+    ? unifiedMessages.length > 0 || totalUnread > 0
+    : activeFeed.messages.length > 0 || activeFeed.unread > 0
+
+  const clearCurrent = (): void => {
+    if (isFeed) {
+      for (const feed of visibleFeeds) clear(feed.meta.id)
+      return
+    }
+    clear(activeFeed.meta.id)
+  }
 
   const openWebClient = (id: WebServiceId): void => {
     void window.widgetApi.webSessions.open(id).catch((error) => {
@@ -207,18 +241,29 @@ export function MessengerWidget({
         }
         extraAction={
           <>
-            {activeFeed.messages.length > 0 || activeFeed.unread > 0 ? (
+            {onToggleView ? (
               <button
                 type="button"
-                onClick={() => clear(activeFeed.meta.id)}
+                onClick={onToggleView}
+                className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-cyan-200"
+                title={isFeed ? 'Переключить на вкладки' : 'Переключить на единую ленту'}
+                aria-label={isFeed ? 'Переключить на вкладки' : 'Переключить на единую ленту'}
+              >
+                {isFeed ? <LayoutGrid size={12} /> : <LayoutList size={12} />}
+              </button>
+            ) : null}
+            {canClear ? (
+              <button
+                type="button"
+                onClick={clearCurrent}
                 className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-emerald-200"
-                title={`Очистить уведомления ${activeFeed.meta.name}`}
-                aria-label={`Очистить уведомления ${activeFeed.meta.name}`}
+                title={isFeed ? 'Очистить все уведомления' : `Очистить уведомления ${activeFeed.meta.name}`}
+                aria-label={isFeed ? 'Очистить все уведомления' : `Очистить уведомления ${activeFeed.meta.name}`}
               >
                 <CheckCheck size={12} />
               </button>
             ) : null}
-            {isWeb ? (
+            {isWeb && !isFeed ? (
               <button
                 type="button"
                 onClick={() => openWebClient(activeFeed.meta.id as WebServiceId)}
@@ -229,16 +274,18 @@ export function MessengerWidget({
                 <ExternalLink size={12} />
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={() => setTabsCollapsed((value) => !value)}
-              className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-200"
-              title={tabsCollapsed ? 'Показать вкладки' : 'Скрыть вкладки'}
-              aria-label={tabsCollapsed ? 'Показать вкладки' : 'Скрыть вкладки'}
-              aria-expanded={!tabsCollapsed}
-            >
-              {tabsCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
-            </button>
+            {!isFeed ? (
+              <button
+                type="button"
+                onClick={() => setTabsCollapsed((value) => !value)}
+                className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-200"
+                title={tabsCollapsed ? 'Показать вкладки' : 'Скрыть вкладки'}
+                aria-label={tabsCollapsed ? 'Показать вкладки' : 'Скрыть вкладки'}
+                aria-expanded={!tabsCollapsed}
+              >
+                {tabsCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+              </button>
+            ) : null}
           </>
         }
         onRefresh={retry}
@@ -248,7 +295,7 @@ export function MessengerWidget({
         hideTitle="Скрыть блок «Мессенджеры»"
       />
 
-      {!tabsCollapsed ? (
+      {!isFeed && !tabsCollapsed ? (
         <div
           role="tablist"
           aria-label="Мессенджеры"
@@ -292,7 +339,7 @@ export function MessengerWidget({
         </div>
       ) : null}
 
-      <div className={`${tabsCollapsed ? 'mt-2' : 'mt-0.5'} min-h-[148px]`}>
+      <div className={`${isFeed || tabsCollapsed ? 'mt-2' : 'mt-0.5'} min-h-[148px]`}>
         {showSkeleton ? (
           <>
             <SkeletonRow />
@@ -311,6 +358,20 @@ export function MessengerWidget({
               className="mt-2.5 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-1 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
             >
               Подключить аккаунты
+            </button>
+          </div>
+        ) : emptyFeedWeb ? (
+          <div className="flex min-h-[148px] flex-col items-center justify-center px-4 text-center">
+            <p className="text-[11.5px] font-medium text-slate-200">Новых сообщений нет</p>
+            <p className="mt-1 max-w-[260px] text-[10px] leading-relaxed text-slate-400">
+              Подключено сессий: {openedWebCount}. Все входящие уведомления появятся здесь в одной ленте.
+            </p>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="mt-2.5 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-1 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
+            >
+              Настроить сессии
             </button>
           </div>
         ) : emptyActiveWeb ? (
@@ -334,6 +395,68 @@ export function MessengerWidget({
               {activeFeed.opened ? `Открыть ${activeFeed.meta.name}` : `Войти в ${activeFeed.meta.name}`}
             </button>
           </div>
+        ) : isFeed ? (
+          unifiedMessages.map((message) => {
+            const isHighlighted = highlightedIds.has(message.id)
+            const msgMeta = META_BY_ID[message.messenger]
+            const MsgIcon = ICONS[message.messenger]
+            return (
+              <article
+                key={message.id}
+                onClick={isWeb ? () => openWebClient(message.messenger as WebServiceId) : undefined}
+                title={isWeb ? `Открыть ${msgMeta.name}` : undefined}
+                className={`group flex gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
+                  isWeb ? 'cursor-pointer' : ''
+                } ${
+                  isHighlighted
+                    ? 'border-rose-300/45 bg-rose-400/20 text-rose-50'
+                    : 'border-transparent hover:bg-white/[0.035]'
+                }`}
+              >
+                <div
+                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-xl border"
+                  style={{
+                    borderColor: `${msgMeta.accent}35`,
+                    backgroundColor: msgMeta.surface,
+                    color: msgMeta.accent
+                  }}
+                >
+                  <MsgIcon size={13} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <p className="truncate text-[11px] font-semibold text-slate-200">
+                        {message.sender}
+                      </p>
+                      <span
+                        className="shrink-0 rounded px-1 py-px text-[8px] font-semibold uppercase tracking-wide"
+                        style={{
+                          backgroundColor: msgMeta.surface,
+                          color: msgMeta.accent
+                        }}
+                      >
+                        {msgMeta.short}
+                      </span>
+                    </div>
+                    <time className="shrink-0 text-[10px] tabular-nums text-slate-400">
+                      {formatTime(message.receivedAt)}
+                    </time>
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-[1.35] text-slate-300">
+                    {message.text}
+                  </p>
+                </div>
+                {message.unread ? (
+                  <span
+                    className="mt-1.5 size-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: msgMeta.accent }}
+                    aria-label="Непрочитанное"
+                  />
+                ) : null}
+              </article>
+            )
+          })
         ) : (
           activeFeed.messages.map((message) => {
             const isHighlighted = highlightedIds.has(message.id)
@@ -383,18 +506,27 @@ export function MessengerWidget({
       </div>
 
       <div className="mt-0.5 flex items-center justify-between border-t border-white/[0.06] px-1 pt-1.5 text-[10px] text-slate-400">
-        <span>
+        <span className="truncate pr-2">
           {noWebSessions
             ? '0 активных сессий'
-            : activeFeed.unread > 0
-              ? `${activeFeed.unread} непрочитанных`
-              : activeFeed.messages.length > 0
-                ? `${activeFeed.messages.length} сообщений`
-                : activeFeed.opened
-                  ? 'сессия активна'
-                  : 'не подключена'}
+            : isFeed
+              ? totalUnread > 0
+                ? `${totalUnread} непрочитанных · ${visibleFeeds
+                    .filter((f) => f.unread > 0)
+                    .map((f) => `${f.meta.short} ${f.unread}`)
+                    .join(' · ')}`
+                : unifiedMessages.length > 0
+                  ? `${unifiedMessages.length} сообщений`
+                  : `активно сессий: ${openedWebCount}`
+              : activeFeed.unread > 0
+                ? `${activeFeed.unread} непрочитанных`
+                : activeFeed.messages.length > 0
+                  ? `${activeFeed.messages.length} сообщений`
+                  : activeFeed.opened
+                    ? 'сессия активна'
+                    : 'не подключена'}
         </span>
-        <span>{formatRelative(snapshot.updatedAt)}</span>
+        <span className="shrink-0">{formatRelative(snapshot.updatedAt)}</span>
       </div>
 
       {snapshot.warning ? (

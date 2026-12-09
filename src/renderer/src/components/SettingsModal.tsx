@@ -307,6 +307,7 @@ export function SettingsModal({
         alwaysOnTop: draft.alwaysOnTop,
         corner: draft.corner,
         messengerSource: draft.messengerSource,
+        messengerView: draft.messengerView,
         hiddenMessengers: draft.hiddenMessengers,
         hiddenSections: draft.hiddenSections,
         weatherLocation: draft.weatherLocation
@@ -858,6 +859,37 @@ export function SettingsModal({
 
           {tab === 'messengers' ? (
           <>
+          <section>
+            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+              Формат отображения
+            </h3>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  { id: 'tabs', label: 'Вкладки', hint: 'Отдельно по каждому' },
+                  { id: 'feed', label: 'Единая лента', hint: 'Все сообщения вместе' }
+                ] as const
+              ).map((option) => {
+                const selected = (draft.messengerView ?? 'tabs') === option.id
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, messengerView: option.id })}
+                    className={`rounded-lg border px-2.5 py-2 text-left transition ${
+                      selected
+                        ? 'border-cyan-300/30 bg-cyan-300/[0.08] text-cyan-100'
+                        : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <span className="block text-[10px] font-medium">{option.label}</span>
+                    <span className="block text-[8.5px] text-slate-500">{option.hint}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">

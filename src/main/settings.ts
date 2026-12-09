@@ -5,6 +5,7 @@ import {
   ACCENT_THEMES,
   CORNERS,
   MESSENGER_SOURCES,
+  MESSENGER_VIEWS,
   WEB_SERVICES,
   WIDGET_SECTIONS,
   ZODIAC_SIGNS
@@ -13,6 +14,7 @@ import type {
   AccentTheme,
   Corner,
   MessengerSource,
+  MessengerView,
   Settings,
   WebServiceId,
   WidgetSection,
@@ -115,6 +117,9 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
     messengerSource: isOneOf(MESSENGER_SOURCES, candidate.messengerSource)
       ? (candidate.messengerSource as MessengerSource)
       : base.messengerSource,
+    messengerView: isOneOf(MESSENGER_VIEWS, candidate.messengerView)
+      ? (candidate.messengerView as MessengerView)
+      : base.messengerView,
     hiddenMessengers: Array.isArray(candidate.hiddenMessengers)
       ? [
           ...new Set(

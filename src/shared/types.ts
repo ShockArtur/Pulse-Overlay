@@ -23,6 +23,10 @@ export const MESSENGER_SOURCES = ['demo', 'web', 'system', 'matrix'] as const
 
 export type MessengerSource = (typeof MESSENGER_SOURCES)[number]
 
+export const MESSENGER_VIEWS = ['tabs', 'feed'] as const
+
+export type MessengerView = (typeof MESSENGER_VIEWS)[number]
+
 export const WEB_SERVICES = ['max', 'telegram', 'vk', 'whatsapp'] as const
 
 export type WebServiceId = (typeof WEB_SERVICES)[number]
@@ -120,6 +124,8 @@ export interface Settings {
   windowPosition?: { x: number; y: number } | null
   /** Where the messenger block gets its data from. */
   messengerSource: MessengerSource
+  /** Display layout for messengers: per-service tabs or unified feed. */
+  messengerView: MessengerView
   /** Messenger tabs hidden from the widget. */
   hiddenMessengers: WebServiceId[]
   /** Web sessions that should be restored after restart. */

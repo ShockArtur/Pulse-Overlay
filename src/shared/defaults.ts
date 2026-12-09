@@ -137,6 +137,7 @@ export function createDefaultSettings(): Settings {
     corner: 'top-right',
     windowPosition: null,
     messengerSource: 'demo',
+    messengerView: 'tabs',
     hiddenMessengers: [],
     enabledWebSessions: [],
     hiddenSections: [],

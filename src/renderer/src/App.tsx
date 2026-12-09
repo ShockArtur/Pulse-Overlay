@@ -130,6 +130,17 @@ export default function App(): JSX.Element {
     }
   }, [settings])
 
+  const toggleMessengerView = useCallback(async () => {
+    if (!settings) return
+    const nextView = (settings.messengerView ?? 'tabs') === 'tabs' ? 'feed' : 'tabs'
+    try {
+      const saved = await window.widgetApi.settings.save({ messengerView: nextView })
+      setSettings(saved)
+    } catch (error) {
+      console.warn('Failed to toggle messengerView:', error)
+    }
+  }, [settings])
+
   const installUpdate = useCallback(async () => {
     if (!updateInfo || updating) return
     if (!updateInfo.downloadUrl) {
@@ -312,7 +323,9 @@ export default function App(): JSX.Element {
         return (
           <MessengerWidget
             source={settings.messengerSource}
+            view={settings.messengerView ?? 'tabs'}
             hiddenMessengers={settings.hiddenMessengers}
+            onToggleView={() => void toggleMessengerView()}
             onOpenSettings={openSettings}
             onHide={() => void hideSection('messengers')}
           />
