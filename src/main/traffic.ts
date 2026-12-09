@@ -29,8 +29,8 @@ function decodeXml(value: string): string {
 }
 
 function extractTag(xml: string, tag: string): string | null {
-  const match = xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'))
-  return match ? decodeXml(match[1]) : null
+  const match = xml.match(new RegExp(`<${tag}(?:>|\\s[^>]*>)([\\s\\S]*?)<\\/${tag}>`, 'i'))
+  return match ? decodeXml(match[1].replace(/<[^>]+>/g, '')) : null
 }
 
 function extractRuHint(xml: string): string | null {
