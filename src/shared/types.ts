@@ -164,7 +164,7 @@ export interface HoroscopeResult {
   date: string
   text: string
   source: 'remote' | 'fallback'
-  provider: 'europaplus' | 'freehoroscopeapi' | 'horoscope-app' | 'fallback'
+  provider: 'europaplus' | 'fallback'
   fetchedAt: string
 }
 

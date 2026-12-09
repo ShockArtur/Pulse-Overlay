@@ -7,11 +7,5 @@ export function horoscopeSource(provider: HoroscopeResult['provider'] | undefine
   if (provider === 'europaplus') {
     return { label: 'Европа Плюс', url: 'https://europaplus.ru/horoscope' }
   }
-  if (provider === 'freehoroscopeapi') {
-    return { label: 'FreeHoroscopeAPI', url: 'https://freehoroscopeapi.com' }
-  }
-  if (provider === 'horoscope-app') {
-    return { label: 'Horoscope API', url: null }
-  }
   return { label: 'Локальный резерв', url: null }
 }
