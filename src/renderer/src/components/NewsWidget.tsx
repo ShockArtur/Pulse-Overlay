@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { JSX, MouseEvent } from 'react'
 import { ExternalLink, Newspaper, TriangleAlert } from 'lucide-react'
+import type { NewsPriority } from '../../../shared/types'
 import { useNews } from '../hooks/useNews'
 import { formatRefreshInterval, formatRelative } from '../utils/format'
 import { SectionHeader } from './SectionHeader'
@@ -18,15 +19,24 @@ interface NewsWidgetProps {
   feeds: string[]
   limit: number
   refreshSec: number
+  priorities?: Record<string, NewsPriority>
   onHide: () => void
 }
 
-export function NewsWidget({ feeds, limit, refreshSec, onHide }: NewsWidgetProps): JSX.Element {
-  const { items, errors, loading, refreshing, error, fetchedAt, refresh } = useNews(
+export function NewsWidget({
+  feeds,
+  limit,
+  refreshSec,
+  priorities,
+  onHide
+}: NewsWidgetProps): JSX.Element {
+  const { items, totalCount, loading, refreshing, error, fetchedAt, refresh } = useNews(
     feeds,
     limit,
-    refreshSec
+    refreshSec,
+    priorities
   )
+  const extraCount = Math.max(0, totalCount - items.length)
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set())
   const seenIdsRef = useRef<Set<string> | null>(null)
 
@@ -155,13 +165,11 @@ export function NewsWidget({ feeds, limit, refreshSec, onHide }: NewsWidgetProps
         </div>
       )}
 
-      {items.length > 0 && (error || errors.length > 0) ? (
-        <p
-          className="mt-1 border-t border-white/[0.05] pt-1.5 text-[9px] text-amber-200/50"
-          title={error ?? errors.map((item) => `${item.feed}: ${item.message}`).join('\n')}
-        >
-          Часть лент недоступна ({errors.length || 1}) — показаны остальные.
-        </p>
+      {items.length > 0 && extraCount > 0 ? (
+        <div className="mt-1 flex items-center justify-between border-t border-white/[0.055] px-1 pt-1.5 text-[9.5px] text-slate-400">
+          <span>+{extraCount} новостей</span>
+          <span className="text-slate-500">всего {totalCount}</span>
+        </div>
       ) : null}
     </section>
   )

@@ -5,6 +5,7 @@ import type {
   AccentTheme,
   Corner,
   MessengerSource,
+  NewsPriority,
   NotificationCapabilities,
   Settings,
   UpdateInfo,
@@ -299,6 +300,7 @@ export function SettingsModal({
     try {
       const saved = await window.widgetApi.settings.save({
         rssFeeds: parsed.feeds,
+        newsFeedPriorities: draft.newsFeedPriorities,
         newsLimit: draft.newsLimit,
         newsRefreshSec: draft.newsRefreshSec,
         zodiacSign: draft.zodiacSign,
@@ -868,6 +870,59 @@ export function SettingsModal({
               По одному URL на строку (до 8): поддерживаются RSS/Atom и публичные каналы{' '}
               <span className="text-slate-300">https://t.me/...</span>.
             </p>
+            {(() => {
+              const activeFeeds = parseFeeds(feedsText).feeds
+              if (activeFeeds.length === 0) return null
+              const nextPriority: Record<NewsPriority, NewsPriority> = {
+                normal: 'high',
+                high: 'low',
+                low: 'normal'
+              }
+              const priorityLabel: Record<NewsPriority, string> = {
+                high: 'Высокий',
+                normal: 'Обычный',
+                low: 'Низкий'
+              }
+              const priorityClass: Record<NewsPriority, string> = {
+                high: 'border-amber-400/35 bg-amber-400/15 text-amber-200',
+                normal: 'border-white/10 bg-white/5 text-slate-300',
+                low: 'border-white/5 bg-black/25 text-slate-500'
+              }
+              return (
+                <div className="mt-2.5 space-y-1">
+                  <div className="text-[9.5px] font-medium text-slate-400">Приоритет источников</div>
+                  {activeFeeds.map((feedUrl) => {
+                    const current: NewsPriority = draft.newsFeedPriorities?.[feedUrl] ?? 'normal'
+                    const displayUrl = feedUrl.replace(/^https?:\/\/(www\.)?/i, '')
+                    return (
+                      <div
+                        key={feedUrl}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/8 bg-black/20 px-2.5 py-1"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-mono text-[9px] text-slate-300">
+                          {displayUrl}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft((prev) => ({
+                              ...prev,
+                              newsFeedPriorities: {
+                                ...(prev.newsFeedPriorities ?? {}),
+                                [feedUrl]: nextPriority[current]
+                              }
+                            }))
+                          }
+                          className={`shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-medium transition hover:brightness-110 ${priorityClass[current]}`}
+                        >
+                          {priorityLabel[current]}
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })()}
           </section>
           </>
           ) : null}

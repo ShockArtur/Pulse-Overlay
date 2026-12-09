@@ -128,6 +128,7 @@ export const RELEASE_NOTES = {
 export function createDefaultSettings(): Settings {
   return {
     rssFeeds: [...DEFAULT_RSS_FEEDS],
+    newsFeedPriorities: {},
     newsLimit: DEFAULT_NEWS_LIMIT,
     newsRefreshSec: DEFAULT_NEWS_REFRESH_SEC,
     zodiacSign: 'leo',

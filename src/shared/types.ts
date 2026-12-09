@@ -39,6 +39,10 @@ export const ACCENT_THEMES = ['cyan', 'violet', 'emerald', 'amber', 'rose'] as c
 
 export type AccentTheme = (typeof ACCENT_THEMES)[number]
 
+export const NEWS_PRIORITIES = ['high', 'normal', 'low'] as const
+
+export type NewsPriority = (typeof NEWS_PRIORITIES)[number]
+
 export interface WeatherLocation {
   name: string
   latitude: number
@@ -108,6 +112,8 @@ export interface WebSessionState {
 export interface Settings {
   /** HTTP(S) RSS/Atom feeds or public Telegram channels, one URL per entry. */
   rssFeeds: string[]
+  /** Optional per-feed priority ('high' | 'normal' | 'low'). */
+  newsFeedPriorities?: Record<string, NewsPriority>
   /** Number of news items displayed in the widget (1..15). */
   newsLimit: number
   /** News auto-refresh interval in seconds (5..600). */
@@ -155,6 +161,7 @@ export interface NewsFeedError {
 
 export interface NewsFetchResult {
   items: NewsItem[]
+  totalCount: number
   errors: NewsFeedError[]
   fetchedAt: string
 }
@@ -207,7 +214,11 @@ export interface WidgetApi {
     reset: () => Promise<Settings>
   }
   news: {
-    fetch: (feeds: string[], limit?: number) => Promise<NewsFetchResult>
+    fetch: (
+      feeds: string[],
+      limit?: number,
+      priorities?: Record<string, NewsPriority>
+    ) => Promise<NewsFetchResult>
   }
   horoscope: {
     fetch: (sign: ZodiacSign) => Promise<HoroscopeResult>

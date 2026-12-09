@@ -336,6 +336,7 @@ export default function App(): JSX.Element {
             feeds={settings.rssFeeds}
             limit={settings.newsLimit}
             refreshSec={settings.newsRefreshSec}
+            priorities={settings.newsFeedPriorities}
             onHide={() => void hideSection('news')}
           />
         )

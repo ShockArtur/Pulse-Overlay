@@ -1,5 +1,5 @@
 import Parser from 'rss-parser'
-import type { NewsFeedError, NewsFetchResult, NewsItem } from '../shared/types'
+import type { NewsFeedError, NewsFetchResult, NewsItem, NewsPriority } from '../shared/types'
 
 const parser = new Parser()
 const FETCH_TIMEOUT_MS = 15_000
@@ -141,19 +141,33 @@ async function fetchFeed(feedUrl: string): Promise<NewsItem[]> {
   }
 }
 
-export async function fetchNews(feedUrls: string[], limit = 5): Promise<NewsFetchResult> {
+const PRIORITY_WEIGHT: Record<NewsPriority, number> = {
+  high: 2,
+  normal: 1,
+  low: 0
+}
+
+export async function fetchNews(
+  feedUrls: string[],
+  limit = 5,
+  priorities: Record<string, NewsPriority> = {}
+): Promise<NewsFetchResult> {
   const safeLimit = Math.min(15, Math.max(1, Math.round(Number.isFinite(limit) ? limit : 5)))
   const results = await Promise.allSettled(feedUrls.map((feed) => fetchFeed(feed)))
-  const items: NewsItem[] = []
+  const items: Array<NewsItem & { priority: number }> = []
   const errors: NewsFeedError[] = []
 
   results.forEach((result, index) => {
+    const feedUrl = feedUrls[index]
+    const weight = PRIORITY_WEIGHT[priorities[feedUrl] ?? 'normal'] ?? 1
     if (result.status === 'fulfilled') {
-      items.push(...result.value)
+      for (const item of result.value) {
+        items.push({ ...item, priority: weight })
+      }
     } else {
       const message =
         result.reason instanceof Error ? result.reason.message : String(result.reason ?? 'Неизвестная ошибка')
-      errors.push({ feed: feedUrls[index], message: message.slice(0, 200) })
+      errors.push({ feed: feedUrl, message: message.slice(0, 200) })
     }
   })
 
@@ -164,10 +178,16 @@ export async function fetchNews(feedUrls: string[], limit = 5): Promise<NewsFetc
     return true
   })
 
-  uniqueItems.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+  uniqueItems.sort((a, b) => {
+    if (b.priority !== a.priority) return b.priority - a.priority
+    return Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+  })
+
+  const stripped: NewsItem[] = uniqueItems.slice(0, safeLimit).map(({ priority: _p, ...item }) => item)
 
   return {
-    items: uniqueItems.slice(0, safeLimit),
+    items: stripped,
+    totalCount: uniqueItems.length,
     errors,
     fetchedAt: new Date().toISOString()
   }

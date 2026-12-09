@@ -1,12 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { NewsFeedError, NewsItem } from '../../../shared/types'
+import type { NewsFeedError, NewsItem, NewsPriority } from '../../../shared/types'
 import { DEFAULT_NEWS_REFRESH_SEC } from '../../../shared/defaults'
 import { formatIpcError } from '../utils/format'
 
-export function useNews(feeds: string[], limit = 5, refreshSec = DEFAULT_NEWS_REFRESH_SEC) {
+export function useNews(
+  feeds: string[],
+  limit = 5,
+  refreshSec = DEFAULT_NEWS_REFRESH_SEC,
+  priorities: Record<string, NewsPriority> = {}
+) {
   const feedKey = feeds.join('\n')
   const feedList = useMemo(() => (feedKey ? feedKey.split('\n') : []), [feedKey])
+  const priorityKey = JSON.stringify(priorities)
+  const priorityMap = useMemo(
+    () => (priorityKey ? (JSON.parse(priorityKey) as Record<string, NewsPriority>) : {}),
+    [priorityKey]
+  )
   const [items, setItems] = useState<NewsItem[]>([])
+  const [totalCount, setTotalCount] = useState(0)
   const [errors, setErrors] = useState<NewsFeedError[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -26,9 +37,10 @@ export function useNews(feeds: string[], limit = 5, refreshSec = DEFAULT_NEWS_RE
       setError(null)
 
       try {
-        const result = await window.widgetApi.news.fetch(feedList, limit)
+        const result = await window.widgetApi.news.fetch(feedList, limit, priorityMap)
         if (!alive) return
         setItems(result.items)
+        setTotalCount(result.totalCount)
         setErrors(result.errors)
         setFetchedAt(result.fetchedAt)
       } catch (loadError) {
@@ -50,9 +62,9 @@ export function useNews(feeds: string[], limit = 5, refreshSec = DEFAULT_NEWS_RE
       alive = false
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [feedList, limit, refreshMs, refreshToken])
+  }, [feedList, limit, priorityMap, refreshMs, refreshToken])
 
   const refresh = useCallback(() => setRefreshToken((value) => value + 1), [])
 
-  return { items, errors, loading, refreshing, error, fetchedAt, refresh }
+  return { items, totalCount, errors, loading, refreshing, error, fetchedAt, refresh }
 }

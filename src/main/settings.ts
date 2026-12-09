@@ -6,6 +6,7 @@ import {
   CORNERS,
   MESSENGER_SOURCES,
   MESSENGER_VIEWS,
+  NEWS_PRIORITIES,
   WEB_SERVICES,
   WIDGET_SECTIONS,
   ZODIAC_SIGNS
@@ -15,6 +16,7 @@ import type {
   Corner,
   MessengerSource,
   MessengerView,
+  NewsPriority,
   Settings,
   WebServiceId,
   WidgetSection,
@@ -76,6 +78,25 @@ function normalizeWindowPosition(
   return fallback ?? null
 }
 
+function normalizeFeedPriorities(
+  input: unknown,
+  feeds: string[],
+  fallback?: Record<string, NewsPriority>
+): Record<string, NewsPriority> {
+  const source =
+    input && typeof input === 'object' && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : fallback ?? {}
+  const result: Record<string, NewsPriority> = {}
+  for (const feed of feeds) {
+    const value = source[feed]
+    if (isOneOf(NEWS_PRIORITIES, value) && value !== 'normal') {
+      result[feed] = value as NewsPriority
+    }
+  }
+  return result
+}
+
 export function normalizeSettings(input: unknown, base: Settings): Settings {
   const candidate = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
   const rawOpacity = typeof candidate.opacity === 'number' ? candidate.opacity : base.opacity
@@ -99,8 +120,15 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
     )
   )
 
+  const nextFeeds = normalizeFeedList(candidate.rssFeeds, base.rssFeeds)
+
   return {
-    rssFeeds: normalizeFeedList(candidate.rssFeeds, base.rssFeeds),
+    rssFeeds: nextFeeds,
+    newsFeedPriorities: normalizeFeedPriorities(
+      candidate.newsFeedPriorities,
+      nextFeeds,
+      base.newsFeedPriorities
+    ),
     newsLimit,
     newsRefreshSec,
     zodiacSign: isOneOf(ZODIAC_SIGNS, candidate.zodiacSign)
