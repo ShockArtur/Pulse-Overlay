@@ -290,11 +290,6 @@ export function SettingsModal({
     .map((line) => line.trim())
     .filter(Boolean).length
   const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
-  const draftWidth = draft.windowWidth ?? WINDOW_WIDTH
-  const widthProgress = `${((draftWidth - MIN_WINDOW_WIDTH) / (MAX_WINDOW_WIDTH - MIN_WINDOW_WIDTH)) * 100}%`
-  const draftHeight = draft.windowHeight ?? null
-  const effectiveHeight = draftHeight ?? WINDOW_HEIGHT
-  const heightProgress = `${((effectiveHeight - MIN_WINDOW_HEIGHT) / (MAX_WINDOW_HEIGHT - MIN_WINDOW_HEIGHT)) * 100}%`
   const newsLimit = draft.newsLimit ?? DEFAULT_NEWS_LIMIT
   const newsLimitProgress = `${((newsLimit - MIN_NEWS_LIMIT) / (MAX_NEWS_LIMIT - MIN_NEWS_LIMIT)) * 100}%`
   const messengerLimit = draft.messengerLimit ?? DEFAULT_MESSENGER_LIMIT
@@ -635,83 +630,6 @@ export function SettingsModal({
               />
               <p className="mt-2 text-[8.5px] leading-snug text-slate-600">
                 Применяется ко всему окну. 100% — полностью непрозрачный виджет.
-              </p>
-            </div>
-
-            <div className="glass-inset mt-2 space-y-2.5 rounded-xl px-3 py-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-medium text-slate-300">Размер окна</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setDraft({ ...draft, windowWidth: WINDOW_WIDTH, windowHeight: null })
-                  }
-                  disabled={draftWidth === WINDOW_WIDTH && draftHeight === null}
-                  className="text-[8.5px] text-cyan-300/75 transition hover:text-cyan-200 disabled:text-slate-600"
-                >
-                  Сбросить (Авто)
-                </button>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <label htmlFor="window-width-range" className="text-[9.5px] text-slate-400">
-                    Ширина
-                  </label>
-                  <span className="font-mono text-[9.5px] tabular-nums text-cyan-200/80">
-                    {draftWidth} px
-                  </span>
-                </div>
-                <input
-                  id="window-width-range"
-                  type="range"
-                  min={MIN_WINDOW_WIDTH}
-                  max={MAX_WINDOW_WIDTH}
-                  step={4}
-                  value={draftWidth}
-                  onChange={(event) =>
-                    setDraft({ ...draft, windowWidth: Number(event.target.value) })
-                  }
-                  className="mt-1.5 w-full"
-                  style={{ '--range-progress': widthProgress } as CSSProperties}
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between">
-                  <label htmlFor="window-height-range" className="text-[9.5px] text-slate-400">
-                    Высота
-                  </label>
-                  <span className="flex items-center gap-1.5 font-mono text-[9.5px] tabular-nums text-cyan-200/80">
-                    {draftHeight === null ? 'Авто (по контенту)' : `${draftHeight} px`}
-                    {draftHeight !== null ? (
-                      <button
-                        type="button"
-                        onClick={() => setDraft({ ...draft, windowHeight: null })}
-                        className="rounded border border-cyan-300/20 bg-cyan-300/10 px-1 py-px font-sans text-[8px] text-cyan-100 transition hover:bg-cyan-300/20"
-                      >
-                        Авто
-                      </button>
-                    ) : null}
-                  </span>
-                </div>
-                <input
-                  id="window-height-range"
-                  type="range"
-                  min={MIN_WINDOW_HEIGHT}
-                  max={MAX_WINDOW_HEIGHT}
-                  step={10}
-                  value={effectiveHeight}
-                  onChange={(event) =>
-                    setDraft({ ...draft, windowHeight: Number(event.target.value) })
-                  }
-                  className="mt-1.5 w-full"
-                  style={{ '--range-progress': heightProgress } as CSSProperties}
-                />
-              </div>
-
-              <p className="text-[8.5px] leading-snug text-slate-600">
-                Основное и вынесенные окна также можно растягивать мышью за любой край или угол.
               </p>
             </div>
 

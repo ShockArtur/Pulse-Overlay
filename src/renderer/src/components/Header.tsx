@@ -65,15 +65,6 @@ export function Header({
           <Activity size={17} className="text-cyan-200" strokeWidth={2.2} />
           <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(103,232,249,0.9)]" />
         </div>
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-1.5">
-            <h1 className="text-[15px] font-semibold tracking-[-0.02em] text-white">Pulse</h1>
-            <span className="rounded border border-white/10 px-1 py-px text-[8px] font-medium uppercase tracking-[0.14em] text-slate-400">
-              desk
-            </span>
-          </div>
-          <p className="truncate text-[10px] text-slate-500">messages · news · weather</p>
-        </div>
       </div>
 
       <div className="no-drag flex items-center gap-1">
