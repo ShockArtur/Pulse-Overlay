@@ -269,17 +269,6 @@ export function MessengerWidget({
                 {isFeed ? <LayoutGrid size={12} /> : <LayoutList size={12} />}
               </button>
             ) : null}
-            {isWeb && !isFeed ? (
-              <button
-                type="button"
-                onClick={() => openWebClient(activeFeed.meta.id as WebServiceId)}
-                className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-cyan-200"
-                title={`Открыть окно ${activeFeed.meta.name}`}
-                aria-label={`Открыть окно ${activeFeed.meta.name}`}
-              >
-                <ExternalLink size={12} />
-              </button>
-            ) : null}
             {!isFeed ? (
               <button
                 type="button"
@@ -491,7 +480,11 @@ export function MessengerWidget({
             return (
             <article
               key={message.id}
-              onClick={() => markMessageRead(message.id)}
+              onClick={() => {
+                markMessageRead(message.id)
+                if (isWeb) openWebClient(activeFeed.meta.id as WebServiceId)
+              }}
+              title={isWeb ? `Открыть ${activeFeed.meta.name}` : undefined}
               className={`group flex cursor-pointer gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
                 isHighlighted
                   ? 'border-rose-300/45 bg-rose-400/20 text-rose-50'
