@@ -249,16 +249,16 @@ class NotificationService {
     for (const state of states) {
       unread[state.id] = state.unread
       opened[state.id] = state.opened
-      for (const message of state.messages) {
+      state.messages.forEach((message, index) => {
         messages.push({
           id: message.id,
           messenger: state.id,
           sender: message.title || state.name,
           text: message.body || message.title,
           receivedAt: message.receivedAt,
-          unread: true
+          unread: state.unread > 0 && index < state.unread
         })
-      }
+      })
     }
 
     this.liveMessages = sortNewestFirst(messages).slice(0, 100)
