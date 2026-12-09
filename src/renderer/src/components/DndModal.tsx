@@ -43,7 +43,7 @@ export function DndModal({
 
   return (
     <div
-      className="animate-fade-in absolute inset-0 z-[90] flex items-start justify-end bg-[#04070d]/70 p-2.5 pt-14 backdrop-blur-[6px]"
+      className="animate-fade-in absolute inset-0 z-[90] flex items-start justify-center bg-[#04070d]/70 p-2.5 pt-14 backdrop-blur-[6px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
