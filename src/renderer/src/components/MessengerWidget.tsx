@@ -3,7 +3,6 @@ import type { CSSProperties, JSX } from 'react'
 import {
   AlertTriangle,
   AtSign,
-  CheckCheck,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -69,10 +68,19 @@ export function MessengerWidget({
   onOpenSettings,
   onHide
 }: MessengerWidgetProps): JSX.Element {
-  const { snapshot, retry, clear } = useMessengerFeed(source)
+  const { snapshot, retry } = useMessengerFeed(source)
   const [active, setActive] = useState<MessengerId>('max')
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set())
+  const [readIds, setReadIds] = useState<Set<string>>(() => new Set())
   const seenIdsRef = useRef<Set<string> | null>(null)
+  const flashTimersRef = useRef<Set<number>>(new Set())
+
+  useEffect(() => {
+    return () => {
+      for (const timer of flashTimersRef.current) window.clearTimeout(timer)
+      flashTimersRef.current.clear()
+    }
+  }, [])
   const [tabsCollapsed, setTabsCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(TAB_COLLAPSE_KEY) === '1'
@@ -130,6 +138,7 @@ export function MessengerWidget({
     void window.widgetApi.window.previewOpacity(1)
 
     const timer = window.setTimeout(() => {
+      flashTimersRef.current.delete(timer)
       setHighlightedIds((prev) => {
         const next = new Set(prev)
         for (const id of added) next.delete(id)
@@ -137,10 +146,7 @@ export function MessengerWidget({
       })
       void window.widgetApi.window.previewOpacity(null)
     }, 1200)
-
-    return () => {
-      window.clearTimeout(timer)
-    }
+    flashTimersRef.current.add(timer)
   }, [snapshot])
 
   if (!activeFeed) {
@@ -194,16 +200,13 @@ export function MessengerWidget({
   const emptyFeedWeb =
     isFeed && isWeb && !snapshot.connecting && !noWebSessions && unifiedMessages.length === 0
 
-  const canClear = isFeed
-    ? unifiedMessages.length > 0 || totalUnread > 0
-    : activeFeed.messages.length > 0 || activeFeed.unread > 0
-
-  const clearCurrent = (): void => {
-    if (isFeed) {
-      for (const feed of visibleFeeds) clear(feed.meta.id)
-      return
-    }
-    clear(activeFeed.meta.id)
+  const markMessageRead = (id: string): void => {
+    setReadIds((prev) => {
+      if (prev.has(id)) return prev
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
   }
 
   const openWebClient = (id: WebServiceId): void => {
@@ -250,17 +253,6 @@ export function MessengerWidget({
                 aria-label={isFeed ? 'Переключить на вкладки' : 'Переключить на единую ленту'}
               >
                 {isFeed ? <LayoutGrid size={12} /> : <LayoutList size={12} />}
-              </button>
-            ) : null}
-            {canClear ? (
-              <button
-                type="button"
-                onClick={clearCurrent}
-                className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-emerald-200"
-                title={isFeed ? 'Очистить все уведомления' : `Очистить уведомления ${activeFeed.meta.name}`}
-                aria-label={isFeed ? 'Очистить все уведомления' : `Очистить уведомления ${activeFeed.meta.name}`}
-              >
-                <CheckCheck size={12} />
               </button>
             ) : null}
             {isWeb && !isFeed ? (
@@ -403,11 +395,12 @@ export function MessengerWidget({
             return (
               <article
                 key={message.id}
-                onClick={isWeb ? () => openWebClient(message.messenger as WebServiceId) : undefined}
+                onClick={() => {
+                  markMessageRead(message.id)
+                  if (isWeb) openWebClient(message.messenger as WebServiceId)
+                }}
                 title={isWeb ? `Открыть ${msgMeta.name}` : undefined}
-                className={`group flex gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
-                  isWeb ? 'cursor-pointer' : ''
-                } ${
+                className={`group flex cursor-pointer gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
                   isHighlighted
                     ? 'border-rose-300/45 bg-rose-400/20 text-rose-50'
                     : 'border-transparent hover:bg-white/[0.035]'
@@ -447,7 +440,7 @@ export function MessengerWidget({
                     {message.text}
                   </p>
                 </div>
-                {message.unread ? (
+                {message.unread && !readIds.has(message.id) ? (
                   <span
                     className="mt-1.5 size-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: msgMeta.accent }}
@@ -463,7 +456,8 @@ export function MessengerWidget({
             return (
             <article
               key={message.id}
-              className={`group flex gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
+              onClick={() => markMessageRead(message.id)}
+              className={`group flex cursor-pointer gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
                 isHighlighted
                   ? 'border-rose-300/45 bg-rose-400/20 text-rose-50'
                   : 'border-transparent hover:bg-white/[0.035]'
@@ -492,7 +486,7 @@ export function MessengerWidget({
                   {message.text}
                 </p>
               </div>
-              {message.unread ? (
+              {message.unread && !readIds.has(message.id) ? (
                 <span
                   className="mt-1.5 size-1.5 shrink-0 rounded-full"
                   style={{ backgroundColor: activeFeed.meta.accent }}

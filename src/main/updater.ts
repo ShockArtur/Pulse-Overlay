@@ -12,6 +12,9 @@ import type { UpdateInfo } from '../shared/types'
 const execFileAsync = promisify(execFile)
 
 const RELEASES_LATEST_URL = 'https://api.github.com/repos/ShockArtur/Pulse-Overlay/releases/latest'
+const RELEASES_WEB_LATEST_URL = 'https://github.com/ShockArtur/Pulse-Overlay/releases/latest'
+const LATEST_PORTABLE_ZIP_URL =
+  'https://github.com/ShockArtur/Pulse-Overlay/releases/latest/download/Pulse-Overlay-portable.zip'
 const REQUEST_TIMEOUT_MS = 8_000
 
 function parseSemver(raw: string): [number, number, number] | null {
@@ -32,6 +35,33 @@ function isNewerVersion(latest: string, current: string): boolean {
   return false
 }
 
+async function checkViaLatestRedirect(
+  currentVersion: string,
+  signal: AbortSignal
+): Promise<UpdateInfo | null> {
+  try {
+    const response = await fetch(RELEASES_WEB_LATEST_URL, {
+      method: 'HEAD',
+      redirect: 'manual',
+      signal,
+      headers: { 'user-agent': `PulseOverlay/${currentVersion}` }
+    })
+    const location = response.headers.get('location') ?? ''
+    const match = location.match(/\/releases\/tag\/v?(\d+\.\d+\.\d+(?:[-+][^\s/]+)?)/i)
+    if (!match) return null
+    const latestVersion = match[1]
+    return {
+      available: isNewerVersion(latestVersion, currentVersion),
+      currentVersion,
+      latestVersion,
+      releaseUrl: location.startsWith('https://') ? location : RELEASES_WEB_LATEST_URL,
+      downloadUrl: LATEST_PORTABLE_ZIP_URL
+    }
+  } catch {
+    return null
+  }
+}
+
 export async function checkForUpdates(): Promise<UpdateInfo> {
   const currentVersion = app.getVersion()
   const controller = new AbortController()
@@ -46,12 +76,14 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
       }
     })
     if (!response.ok) {
+      const fallback = await checkViaLatestRedirect(currentVersion, controller.signal)
+      if (fallback) return fallback
       return {
         available: false,
         currentVersion,
         latestVersion: currentVersion,
         releaseUrl: 'https://github.com/ShockArtur/Pulse-Overlay/releases',
-        downloadUrl: null
+        downloadUrl: LATEST_PORTABLE_ZIP_URL
       }
     }
 
@@ -86,7 +118,7 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
     const downloadUrl =
       preferredAsset && typeof preferredAsset.browser_download_url === 'string'
         ? preferredAsset.browser_download_url
-        : null
+        : LATEST_PORTABLE_ZIP_URL
 
     return {
       available: isNewerVersion(latestVersion, currentVersion),
@@ -96,12 +128,14 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
       downloadUrl
     }
   } catch {
+    const fallback = await checkViaLatestRedirect(currentVersion, controller.signal)
+    if (fallback) return fallback
     return {
       available: false,
       currentVersion,
       latestVersion: currentVersion,
       releaseUrl: 'https://github.com/ShockArtur/Pulse-Overlay/releases',
-      downloadUrl: null
+      downloadUrl: LATEST_PORTABLE_ZIP_URL
     }
   } finally {
     clearTimeout(timeout)

@@ -158,23 +158,34 @@ export async function openWebSession(
     }
   })
 
-  window.webContents.on('page-title-updated', (_event, title) => {
-    const unread = parseUnreadFromTitle(title)
+  const syncUnreadFromTitle = (title?: string): void => {
+    const resolvedTitle = title ?? window.webContents.getTitle()
+    const unread = parseUnreadFromTitle(resolvedTitle)
     if (unread !== runtime.unread) {
       runtime.unread = unread
       sendUpdate()
     }
+  }
+
+  window.webContents.on('page-title-updated', (_event, title) => {
+    syncUnreadFromTitle(title)
   })
 
   window.webContents.on('did-finish-load', () => {
     void flushSession(window.webContents.session)
+    syncUnreadFromTitle()
     if (background) return
     if (window.isVisible()) return
     window.show()
     sendUpdate()
   })
 
+  window.on('focus', () => {
+    syncUnreadFromTitle()
+  })
+
   window.on('blur', () => {
+    syncUnreadFromTitle()
     void flushSession(window.webContents.session)
   })
 
@@ -188,6 +199,7 @@ export async function openWebSession(
     event.preventDefault()
     // Hide the web client so it keeps running in the background without
     // cluttering the taskbar; it can be reopened from the widget anytime.
+    syncUnreadFromTitle()
     void flushSession(window.webContents.session)
     window.hide()
   })

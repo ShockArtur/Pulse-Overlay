@@ -272,16 +272,24 @@ export function SettingsModal({
     }
   }
 
-  const runUpdate = async (): Promise<void> => {
-    if (!updateResult || updateInstalling) return
-    if (!updateResult.downloadUrl) {
-      void window.widgetApi.app.openExternal(updateResult.releaseUrl)
+  const LATEST_PORTABLE_ZIP_URL =
+    'https://github.com/ShockArtur/Pulse-Overlay/releases/latest/download/Pulse-Overlay-portable.zip'
+
+  const runUpdate = async (force = false): Promise<void> => {
+    if (updateInstalling) return
+    const targetUrl = force
+      ? (updateResult?.downloadUrl ?? LATEST_PORTABLE_ZIP_URL)
+      : updateResult?.downloadUrl
+    if (!targetUrl) {
+      if (updateResult?.releaseUrl) {
+        void window.widgetApi.app.openExternal(updateResult.releaseUrl)
+      }
       return
     }
     setUpdateInstalling(true)
     setUpdateError(null)
     try {
-      await window.widgetApi.app.installUpdate(updateResult.downloadUrl)
+      await window.widgetApi.app.installUpdate(targetUrl)
     } catch (installError) {
       setUpdateInstalling(false)
       setUpdateError(formatIpcError(installError, 'Не удалось установить обновление'))
@@ -657,7 +665,7 @@ export function SettingsModal({
                 <button
                   type="button"
                   disabled={updateInstalling}
-                  onClick={() => void runUpdate()}
+                  onClick={() => void runUpdate(false)}
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/30 bg-cyan-300/15 px-2.5 py-1 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/25 disabled:opacity-50"
                 >
                   {updateInstalling ? (
@@ -668,15 +676,31 @@ export function SettingsModal({
                   {updateInstalling ? 'Обновляю…' : 'Обновить'}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  disabled={checkingUpdates}
-                  onClick={() => void checkUpdates()}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[9.5px] text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
-                >
-                  <RefreshCw size={11} className={checkingUpdates ? 'animate-spin' : ''} />
-                  {checkingUpdates ? 'Проверка…' : 'Проверить'}
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={checkingUpdates || updateInstalling}
+                    onClick={() => void checkUpdates()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[9.5px] text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
+                  >
+                    <RefreshCw size={11} className={checkingUpdates ? 'animate-spin' : ''} />
+                    {checkingUpdates ? 'Проверка…' : 'Проверить'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updateInstalling}
+                    onClick={() => void runUpdate(true)}
+                    title="Скачать и установить последнюю версию с GitHub принудительно"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-2 py-1 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/20 disabled:opacity-50"
+                  >
+                    {updateInstalling ? (
+                      <RefreshCw size={11} className="animate-spin" />
+                    ) : (
+                      <Download size={11} />
+                    )}
+                    {updateInstalling ? 'Обновляю…' : 'Принуд.'}
+                  </button>
+                </div>
               )}
             </div>
             {updateError ? (
