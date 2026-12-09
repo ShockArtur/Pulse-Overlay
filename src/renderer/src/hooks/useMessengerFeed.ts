@@ -16,6 +16,7 @@ export function useMessengerFeed(source: MessengerSource) {
 
   return {
     snapshot,
-    retry: () => notificationService.reconnect()
+    retry: () => notificationService.reconnect(),
+    clear: (id: Parameters<typeof notificationService.clear>[0]) => notificationService.clear(id)
   }
 }

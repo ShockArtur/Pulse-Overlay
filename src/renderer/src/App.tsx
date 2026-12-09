@@ -13,7 +13,7 @@ import {
   X
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
+import type { AccentTheme, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
 import { HOTKEY, RELEASE_NOTES, SECTION_LABELS, WINDOW_HEIGHT } from '../../shared/defaults'
 import { Header } from './components/Header'
@@ -43,6 +43,7 @@ export default function App(): JSX.Element {
   const [updateDismissed, setUpdateDismissed] = useState(false)
   const [updating, setUpdating] = useState(false)
   const [updateError, setUpdateError] = useState<string | null>(null)
+  const [previewAccent, setPreviewAccent] = useState<AccentTheme | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
   const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
@@ -349,6 +350,7 @@ export default function App(): JSX.Element {
   return (
     <div
       className="widget-shell"
+      data-accent={previewAccent ?? settings.accentTheme ?? 'cyan'}
       onMouseEnter={() => {
         void window.widgetApi.window.setHoverOpacity(true)
       }}
@@ -540,8 +542,15 @@ export default function App(): JSX.Element {
       {settingsOpen ? (
         <SettingsModal
           settings={settings}
-          onClose={() => setSettingsOpen(false)}
-          onSaved={onSaved}
+          onPreviewAccent={setPreviewAccent}
+          onClose={() => {
+            setPreviewAccent(null)
+            setSettingsOpen(false)
+          }}
+          onSaved={(next) => {
+            setPreviewAccent(null)
+            onSaved(next)
+          }}
         />
       ) : null}
 

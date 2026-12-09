@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
+  ACCENT_THEMES,
   CORNERS,
   MESSENGER_SOURCES,
   WEB_SERVICES,
@@ -9,6 +10,7 @@ import {
   ZODIAC_SIGNS
 } from '../shared/types'
 import type {
+  AccentTheme,
   Corner,
   MessengerSource,
   Settings,
@@ -103,6 +105,9 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
       ? (candidate.zodiacSign as ZodiacSign)
       : base.zodiacSign,
     opacity: Math.round(opacity * 100) / 100,
+    accentTheme: isOneOf(ACCENT_THEMES, candidate.accentTheme)
+      ? (candidate.accentTheme as AccentTheme)
+      : base.accentTheme,
     alwaysOnTop:
       typeof candidate.alwaysOnTop === 'boolean' ? candidate.alwaysOnTop : base.alwaysOnTop,
     corner: isOneOf(CORNERS, candidate.corner) ? (candidate.corner as Corner) : base.corner,

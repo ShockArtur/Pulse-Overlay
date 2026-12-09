@@ -3,6 +3,7 @@ import type { CSSProperties, JSX } from 'react'
 import {
   AlertTriangle,
   AtSign,
+  CheckCheck,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -57,7 +58,7 @@ export function MessengerWidget({
   onOpenSettings,
   onHide
 }: MessengerWidgetProps): JSX.Element {
-  const { snapshot, retry } = useMessengerFeed(source)
+  const { snapshot, retry, clear } = useMessengerFeed(source)
   const [active, setActive] = useState<MessengerId>('max')
   const [tabsCollapsed, setTabsCollapsed] = useState<boolean>(() => {
     try {
@@ -160,6 +161,17 @@ export function MessengerWidget({
         }
         extraAction={
           <>
+            {activeFeed.messages.length > 0 || activeFeed.unread > 0 ? (
+              <button
+                type="button"
+                onClick={() => clear(activeFeed.meta.id)}
+                className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-emerald-200"
+                title={`Очистить уведомления ${activeFeed.meta.name}`}
+                aria-label={`Очистить уведомления ${activeFeed.meta.name}`}
+              >
+                <CheckCheck size={12} />
+              </button>
+            ) : null}
             {isWeb ? (
               <button
                 type="button"

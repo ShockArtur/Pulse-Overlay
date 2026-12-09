@@ -1,4 +1,12 @@
-import type { Corner, Settings, WeatherLocation, WebServiceId, WidgetSection, ZodiacSign } from './types'
+import type {
+  AccentTheme,
+  Corner,
+  Settings,
+  WeatherLocation,
+  WebServiceId,
+  WidgetSection,
+  ZodiacSign
+} from './types'
 
 export const WINDOW_WIDTH = 380
 export const WINDOW_HEIGHT = 750
@@ -90,6 +98,17 @@ export const WEB_SERVICE_META: Record<
   }
 }
 
+export const ACCENT_THEME_META: Record<
+  AccentTheme,
+  { label: string; color: string }
+> = {
+  cyan: { label: 'Голубой', color: '#67e8f9' },
+  violet: { label: 'Фиолетовый', color: '#c4b5fd' },
+  emerald: { label: 'Изумрудный', color: '#6ee7b7' },
+  amber: { label: 'Янтарный', color: '#fcd34d' },
+  rose: { label: 'Розовый', color: '#fda4af' }
+}
+
 export const RELEASE_NOTES = {
   version: '0.1.3',
   features: [
@@ -113,6 +132,7 @@ export function createDefaultSettings(): Settings {
     newsRefreshSec: DEFAULT_NEWS_REFRESH_SEC,
     zodiacSign: 'leo',
     opacity: 0.92,
+    accentTheme: 'cyan',
     alwaysOnTop: true,
     corner: 'top-right',
     windowPosition: null,

@@ -26,6 +26,7 @@ import {
   setWindowPreviewOpacity
 } from './window'
 import {
+  clearWebSessionMessages,
   getWebSessionStates,
   logoutWebSession,
   openWebSession,
@@ -136,6 +137,13 @@ export function registerIpcHandlers(store: SettingsStore): void {
     if (!store.get().enabledWebSessions.includes(id)) {
       await store.save({ enabledWebSessions: [...store.get().enabledWebSessions, id] })
     }
+  })
+
+  handle('web-sessions:clear', (_event, rawService) => {
+    if (typeof rawService !== 'string' || !WEB_SERVICES.includes(rawService as WebServiceId)) {
+      throw new Error('Неизвестный мессенджер')
+    }
+    clearWebSessionMessages(rawService as WebServiceId)
   })
 
   handle('web-sessions:logout', async (_event, rawService) => {

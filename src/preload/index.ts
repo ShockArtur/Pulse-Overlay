@@ -30,6 +30,7 @@ const api: WidgetApi = {
   webSessions: {
     list: () => ipcRenderer.invoke('web-sessions:list'),
     open: (service) => ipcRenderer.invoke('web-sessions:open', service),
+    clear: (service) => ipcRenderer.invoke('web-sessions:clear', service),
     logout: (service) => ipcRenderer.invoke('web-sessions:logout', service),
     onUpdate: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, sessions: Parameters<typeof callback>[0]) =>

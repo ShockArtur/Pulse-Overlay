@@ -251,6 +251,17 @@ export async function logoutWebSession(id: WebServiceId): Promise<void> {
   sendUpdate()
 }
 
+export function clearWebSessionMessages(id: WebServiceId): void {
+  if (!isWebService(id)) throw new Error('Неизвестный мессенджер')
+  const runtime = runtimes.get(id)
+  if (!runtime) return
+  runtime.unread = 0
+  runtime.messages = []
+  runtime.lastNotificationAt = null
+  runtime.lastNotificationKey = ''
+  sendUpdate()
+}
+
 async function flushSession(ses: Electron.Session): Promise<void> {
   try {
     await Promise.allSettled([ses.cookies.flushStore(), ses.flushStorageData()])

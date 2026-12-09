@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { CSSProperties, JSX } from 'react'
 import { Check, Download, Loader2, MapPin, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
 import type {
+  AccentTheme,
   Corner,
   MessengerSource,
   NotificationCapabilities,
@@ -11,8 +12,15 @@ import type {
   WebServiceId,
   WidgetSection
 } from '../../../shared/types'
-import { CORNERS, WEB_SERVICES, WIDGET_SECTIONS, ZODIAC_SIGNS } from '../../../shared/types'
 import {
+  ACCENT_THEMES,
+  CORNERS,
+  WEB_SERVICES,
+  WIDGET_SECTIONS,
+  ZODIAC_SIGNS
+} from '../../../shared/types'
+import {
+  ACCENT_THEME_META,
   CORNER_LABELS,
   DEFAULT_NEWS_LIMIT,
   DEFAULT_NEWS_REFRESH_SEC,
@@ -30,6 +38,7 @@ import { WebConnections } from './WebConnections'
 
 interface SettingsModalProps {
   settings: Settings
+  onPreviewAccent?: (accent: AccentTheme | null) => void
   onClose: () => void
   onSaved: (settings: Settings) => void
 }
@@ -85,7 +94,12 @@ function integrationLabel(
   return { text: 'не настроен', className: 'text-slate-500' }
 }
 
-export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps): JSX.Element {
+export function SettingsModal({
+  settings,
+  onPreviewAccent,
+  onClose,
+  onSaved
+}: SettingsModalProps): JSX.Element {
   const [tab, setTab] = useState<SettingsTab>('general')
   const [draft, setDraft] = useState<Settings>(settings)
   const [feedsText, setFeedsText] = useState(settings.rssFeeds.join('\n'))
@@ -289,6 +303,7 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
         newsRefreshSec: draft.newsRefreshSec,
         zodiacSign: draft.zodiacSign,
         opacity: draft.opacity,
+        accentTheme: draft.accentTheme,
         alwaysOnTop: draft.alwaysOnTop,
         corner: draft.corner,
         messengerSource: draft.messengerSource,
@@ -528,9 +543,41 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
                   </button>
                 ))}
               </div>
-              <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+              <p className="mt-2 text-[8.5px] leading-snug text-slate-600">
                 Позиция применится после сохранения. Перетаскивание — за верхнюю панель.
               </p>
+            </div>
+
+            <div className="mt-2.5">
+              <p className="mb-1.5 text-[10px] text-slate-400">Цветовой акцент</p>
+              <div className="flex items-center gap-1.5">
+                {ACCENT_THEMES.map((theme) => {
+                  const meta = ACCENT_THEME_META[theme]
+                  const selected = (draft.accentTheme ?? 'cyan') === theme
+                  return (
+                    <button
+                      key={theme}
+                      type="button"
+                      onClick={() => {
+                        setDraft({ ...draft, accentTheme: theme })
+                        onPreviewAccent?.(theme)
+                      }}
+                      aria-pressed={selected}
+                      title={meta.label}
+                      className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[9px] transition ${
+                        selected
+                          ? 'border-white/25 bg-white/[0.08] text-white'
+                          : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <span
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: meta.color }}
+                      />
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           </section>
 

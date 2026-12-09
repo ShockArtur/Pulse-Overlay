@@ -31,6 +31,10 @@ export const WIDGET_SECTIONS = ['messengers', 'news', 'weather', 'horoscope'] as
 
 export type WidgetSection = (typeof WIDGET_SECTIONS)[number]
 
+export const ACCENT_THEMES = ['cyan', 'violet', 'emerald', 'amber', 'rose'] as const
+
+export type AccentTheme = (typeof ACCENT_THEMES)[number]
+
 export interface WeatherLocation {
   name: string
   latitude: number
@@ -107,6 +111,8 @@ export interface Settings {
   zodiacSign: ZodiacSign
   /** Whole-window opacity, 0.55..1. */
   opacity: number
+  /** Accent color theme for the widget shell and controls. */
+  accentTheme: AccentTheme
   alwaysOnTop: boolean
   /** Corner used on first launch and by “reset position”. */
   corner: Corner
@@ -220,6 +226,7 @@ export interface WidgetApi {
   webSessions: {
     list: () => Promise<WebSessionState[]>
     open: (service: WebServiceId) => Promise<void>
+    clear: (service: WebServiceId) => Promise<void>
     logout: (service: WebServiceId) => Promise<void>
     onUpdate: (callback: (sessions: WebSessionState[]) => void) => () => void
   }

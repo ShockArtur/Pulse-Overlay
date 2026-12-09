@@ -284,6 +284,36 @@ class NotificationService {
     void this.connect(this.requestedSource)
   }
 
+  clear(id: MessengerId): void {
+    if (this.snapshot.activeSource === 'web') {
+      void window.widgetApi.webSessions.clear(id).catch(() => undefined)
+      return
+    }
+    if (this.snapshot.activeSource === 'demo') {
+      this.mockMessages = this.mockMessages.filter((message) => message.messenger !== id)
+      this.emit(
+        this.buildSnapshot(
+          this.mockMessages,
+          'demo',
+          this.snapshot.sourceLabel,
+          this.snapshot.warning,
+          false
+        )
+      )
+      return
+    }
+    this.liveMessages = this.liveMessages.filter((message) => message.messenger !== id)
+    this.emit(
+      this.buildSnapshot(
+        this.liveMessages,
+        this.snapshot.activeSource,
+        this.snapshot.sourceLabel,
+        this.snapshot.warning,
+        false
+      )
+    )
+  }
+
   private appendMessage(message: IncomingMessage): void {
     this.liveMessages = sortNewestFirst([message, ...this.liveMessages]).slice(0, 30)
     this.emit(
