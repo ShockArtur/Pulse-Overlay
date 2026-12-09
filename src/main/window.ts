@@ -20,7 +20,7 @@ import { WIDGET_SECTIONS } from '../shared/types'
 import type { Corner, Settings, WidgetSection, WindowBounds } from '../shared/types'
 
 const EDGE_MARGIN = 16
-const MIN_CONTENT_HEIGHT = 200
+const MIN_CONTENT_HEIGHT = 160
 const WINDOW_CORNER_RADIUS = 24
 
 function clampInt(value: number, min: number, max: number): number {
@@ -185,8 +185,7 @@ export function resizeWindowToContent(
 
   if (section === null) {
     // Main window
-    const autoCap = Math.min(WINDOW_HEIGHT, maxScreenHeight)
-    const clampedAuto = clampInt(contentHeight, MIN_CONTENT_HEIGHT, autoCap)
+    const clampedAuto = clampInt(contentHeight, MIN_CONTENT_HEIGHT, maxScreenHeight)
     if (!force) {
       lastAutoContentHeight = clampedAuto
     }

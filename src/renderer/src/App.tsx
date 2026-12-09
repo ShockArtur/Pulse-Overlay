@@ -259,6 +259,7 @@ export default function App(): JSX.Element {
       if (!settings) return
       try {
         const saved = await window.widgetApi.settings.save({
+          windowHeight: null,
           hiddenSections: [...new Set([...(settings.hiddenSections ?? []), section])]
         })
         setSettings(saved)
@@ -274,6 +275,7 @@ export default function App(): JSX.Element {
       if (!settings) return
       try {
         const saved = await window.widgetApi.settings.save({
+          windowHeight: null,
           hiddenSections: (settings.hiddenSections ?? []).filter((value) => value !== section)
         })
         setSettings(saved)

@@ -432,6 +432,13 @@ export function SettingsModal({
     setSaving(true)
     setError(null)
     try {
+      const sectionsVisibilityChanged =
+        JSON.stringify(draft.hiddenSections ?? []) !== JSON.stringify(settings.hiddenSections ?? []) ||
+        JSON.stringify(draft.detachedWindows ?? {}) !== JSON.stringify(settings.detachedWindows ?? {})
+      const resolvedWindowHeight =
+        sectionsVisibilityChanged && draft.windowHeight === settings.windowHeight
+          ? null
+          : (draft.windowHeight ?? null)
       const saved = await window.widgetApi.settings.save({
         rssFeeds: parsed.feeds,
         newsGroups: draft.newsGroups ?? [],
@@ -445,7 +452,7 @@ export function SettingsModal({
         alwaysOnTop: draft.alwaysOnTop,
         corner: draft.corner,
         windowWidth: draft.windowWidth ?? WINDOW_WIDTH,
-        windowHeight: draft.windowHeight ?? null,
+        windowHeight: resolvedWindowHeight,
         detachedWindows: draft.detachedWindows,
         messengerSource: draft.messengerSource,
         systemNotificationFilter: draft.systemNotificationFilter ?? 'messengers',

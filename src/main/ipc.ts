@@ -441,6 +441,7 @@ export function registerIpcHandlers(store: SettingsStore): void {
     const current = store.get()
     const prev = current.detachedWindows?.[section]
     const next = await store.save({
+      windowHeight: null,
       hiddenSections: (current.hiddenSections ?? []).filter((value) => value !== section),
       detachedWindows: {
         ...(current.detachedWindows ?? {}),
@@ -467,6 +468,7 @@ export function registerIpcHandlers(store: SettingsStore): void {
     const latestBounds = liveWin ? liveWin.getBounds() : (prev?.bounds ?? null)
     const manualHeight = isDetachedManualHeight(section) || Boolean(prev?.manualHeight)
     const next = await store.save({
+      windowHeight: null,
       detachedWindows: {
         ...(current.detachedWindows ?? {}),
         [section]: {
