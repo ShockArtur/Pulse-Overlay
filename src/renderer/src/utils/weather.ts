@@ -1,4 +1,13 @@
-import type { WeatherHour } from '../../../shared/types'
+import type { WeatherData, WeatherHour } from '../../../shared/types'
+
+export type WeatherAlertKind = 'storm' | 'blizzard' | 'snow' | 'ice' | 'wind' | 'rain' | 'fog' | 'temp'
+
+export interface WeatherAlert {
+  id: string
+  kind: WeatherAlertKind
+  severity: 'warn' | 'danger'
+  label: string
+}
 
 const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86])
 const RAIN_CODES = new Set([61, 63, 65, 66, 67, 80, 81, 82])
@@ -85,4 +94,142 @@ export function nextPrecipitation(hourly: WeatherHour[], currentTime: string): s
   return end
     ? `${intensity} ${kind} с ${formatHour(start.time)} до ${end}`
     : `${intensity} ${kind} с ${formatHour(start.time)}`
+}
+
+export function extractWeatherAlerts(data: WeatherData): WeatherAlert[] {
+  const alerts: WeatherAlert[] = []
+  const currentHour = `${data.current.time.slice(0, 13)}:00`
+  const startIdx = Math.max(
+    0,
+    data.hourly.findIndex((hour) => hour.time >= currentHour)
+  )
+  const soonHours = data.hourly.slice(startIdx, startIdx + 3)
+  const nextHourWindow = data.hourly.slice(startIdx, startIdx + 2)
+
+  const currentWind = data.current.windSpeed
+  const maxWind = Math.max(
+    currentWind,
+    ...soonHours.map((hour) => hour.windSpeed ?? 0)
+  )
+
+  const stormNow = STORM_CODES.has(data.current.weatherCode)
+  const stormSoon = soonHours.find((hour) => STORM_CODES.has(hour.weatherCode))
+  if (stormNow || stormSoon) {
+    alerts.push({
+      id: 'storm',
+      kind: 'storm',
+      severity: 'danger',
+      label: stormNow
+        ? 'Гроза сейчас'
+        : `Гроза ожидается в ${formatHour(stormSoon!.time)}`
+    })
+  }
+
+  const iceNow = data.current.weatherCode === 66 || data.current.weatherCode === 67
+  const iceSoon = soonHours.find((hour) => hour.weatherCode === 66 || hour.weatherCode === 67)
+  if (iceNow || iceSoon) {
+    alerts.push({
+      id: 'ice',
+      kind: 'ice',
+      severity: 'danger',
+      label: iceNow
+        ? 'Ледяной дождь · возможен гололёд'
+        : `Ледяной дождь с ${formatHour(iceSoon!.time)}`
+    })
+  }
+
+  const snowNow = SNOW_CODES.has(data.current.weatherCode)
+  const snowSoon = soonHours.find((hour) => SNOW_CODES.has(hour.weatherCode))
+  const hasSnow = snowNow || Boolean(snowSoon)
+  const heavySnow =
+    data.current.weatherCode === 75 ||
+    data.current.weatherCode === 86 ||
+    soonHours.some((hour) => hour.weatherCode === 75 || hour.weatherCode === 86)
+
+  if (hasSnow && (maxWind >= 12 || (heavySnow && maxWind >= 10))) {
+    alerts.push({
+      id: 'blizzard',
+      kind: 'blizzard',
+      severity: 'danger',
+      label: `Буран / метель · ветер до ${Math.round(maxWind)} м/с`
+    })
+  } else if (hasSnow) {
+    alerts.push({
+      id: 'snow',
+      kind: 'snow',
+      severity: heavySnow ? 'danger' : 'warn',
+      label: snowNow
+        ? heavySnow
+          ? 'Сильный снегопад сейчас'
+          : 'Снегопад сейчас'
+        : `${heavySnow ? 'Сильный снегопад' : 'Снегопад'} с ${formatHour(snowSoon!.time)}`
+    })
+  }
+
+  if (maxWind >= 12) {
+    alerts.push({
+      id: 'wind',
+      kind: 'wind',
+      severity: maxWind >= 17 ? 'danger' : 'warn',
+      label:
+        maxWind >= 17
+          ? `Штормовой ветер до ${Math.round(maxWind)} м/с`
+          : `Сильный ветер до ${Math.round(maxWind)} м/с`
+    })
+  }
+
+  const rainNow =
+    RAIN_CODES.has(data.current.weatherCode) || DRIZZLE_CODES.has(data.current.weatherCode)
+  const rainNextHour = nextHourWindow.find(
+    (hour) =>
+      RAIN_CODES.has(hour.weatherCode) ||
+      DRIZZLE_CODES.has(hour.weatherCode) ||
+      (!SNOW_CODES.has(hour.weatherCode) &&
+        !STORM_CODES.has(hour.weatherCode) &&
+        hour.precipitationProbability >= 45)
+  )
+  const heavyRain =
+    data.current.weatherCode === 65 ||
+    data.current.weatherCode === 82 ||
+    nextHourWindow.some((hour) => hour.weatherCode === 65 || hour.weatherCode === 82)
+
+  if (!stormNow && !iceNow && (rainNow || rainNextHour)) {
+    alerts.push({
+      id: 'rain',
+      kind: 'rain',
+      severity: heavyRain ? 'danger' : 'warn',
+      label: rainNow
+        ? heavyRain
+          ? 'Сильный ливень сейчас'
+          : 'Сейчас идёт дождь'
+        : `${heavyRain ? 'Ливень' : 'Дождь'} в ближайший час (${formatHour(rainNextHour!.time)})`
+    })
+  }
+
+  if (data.current.weatherCode === 45 || data.current.weatherCode === 48) {
+    alerts.push({
+      id: 'fog',
+      kind: 'fog',
+      severity: 'warn',
+      label: 'Туман · снижена видимость'
+    })
+  }
+
+  if (data.current.temperature <= -25) {
+    alerts.push({
+      id: 'cold',
+      kind: 'temp',
+      severity: 'danger',
+      label: `Сильный мороз (${formatTemperature(data.current.temperature)})`
+    })
+  } else if (data.current.temperature >= 33) {
+    alerts.push({
+      id: 'heat',
+      kind: 'temp',
+      severity: 'warn',
+      label: `Сильная жара (${formatTemperature(data.current.temperature)})`
+    })
+  }
+
+  return alerts
 }

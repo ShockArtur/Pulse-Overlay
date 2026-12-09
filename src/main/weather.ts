@@ -114,7 +114,7 @@ export async function fetchWeather(location: WeatherLocation): Promise<WeatherDa
     'current',
     'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day'
   )
-  url.searchParams.set('hourly', 'temperature_2m,precipitation_probability,weather_code')
+  url.searchParams.set('hourly', 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m')
   url.searchParams.set(
     'daily',
     'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset'
@@ -139,6 +139,7 @@ export async function fetchWeather(location: WeatherLocation): Promise<WeatherDa
     ? hourlyRaw.precipitation_probability
     : []
   const hourCodes = Array.isArray(hourlyRaw?.weather_code) ? hourlyRaw.weather_code : []
+  const hourWinds = Array.isArray(hourlyRaw?.wind_speed_10m) ? hourlyRaw.wind_speed_10m : []
 
   const hourly: WeatherHour[] = []
   for (let index = 0; index < hourTimes.length; index += 1) {
@@ -146,12 +147,14 @@ export async function fetchWeather(location: WeatherLocation): Promise<WeatherDa
     const value = asNumber(hourTemps[index])
     const probability = asNumber(hourProbabilities[index])
     const code = asNumber(hourCodes[index])
+    const wind = asNumber(hourWinds[index])
     if (!time || value === null || code === null) continue
     hourly.push({
       time,
       temperature: value,
       precipitationProbability: probability ?? 0,
-      weatherCode: code
+      weatherCode: code,
+      ...(wind !== null ? { windSpeed: wind } : {})
     })
   }
 

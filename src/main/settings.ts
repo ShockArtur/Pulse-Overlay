@@ -337,6 +337,12 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
     weatherLocation: normalizeWeatherLocation(candidate.weatherLocation, base.weatherLocation),
     trafficLocation: normalizeTrafficLocation(candidate.trafficLocation, base.trafficLocation),
     dnd: normalizeDndSettings(candidate.dnd, base.dnd),
+    onboardingCompleted:
+      'onboardingCompleted' in candidate
+        ? Boolean(candidate.onboardingCompleted)
+        : candidate.seenAppVersion
+          ? true
+          : (base.onboardingCompleted ?? false),
     seenAppVersion:
       candidate.seenAppVersion === null
         ? null

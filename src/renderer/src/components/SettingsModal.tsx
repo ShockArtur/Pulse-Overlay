@@ -65,6 +65,7 @@ import { WebConnections } from './WebConnections'
 interface SettingsModalProps {
   settings: Settings
   onPreviewAccent?: (accent: AccentTheme | null) => void
+  onOpenOnboarding?: () => void
   onClose: () => void
   onSaved: (settings: Settings) => void
 }
@@ -129,6 +130,7 @@ function integrationLabel(
 export function SettingsModal({
   settings,
   onPreviewAccent,
+  onOpenOnboarding,
   onClose,
   onSaved
 }: SettingsModalProps): JSX.Element {
@@ -1152,6 +1154,17 @@ export function SettingsModal({
                     Открыть релиз
                   </button>
                 ) : null}
+              </div>
+            ) : null}
+            {onOpenOnboarding ? (
+              <div className="mt-2 border-t border-white/[0.06] pt-2">
+                <button
+                  type="button"
+                  onClick={onOpenOnboarding}
+                  className="text-[9.5px] text-cyan-200/80 transition hover:text-cyan-100"
+                >
+                  Запустить мастер настройки (мессенджеры, город, ленты)…
+                </button>
               </div>
             ) : null}
           </section>

@@ -132,6 +132,7 @@ export interface WeatherHour {
   temperature: number
   precipitationProbability: number
   weatherCode: number
+  windSpeed?: number
 }
 
 export interface WeatherDay {
@@ -233,6 +234,8 @@ export interface Settings {
   trafficLocation: TrafficLocation
   /** Do Not Disturb mode settings (schedule, timer, fullscreen/game auto). */
   dnd: DndSettings
+  /** Whether the first-run onboarding wizard has been completed. */
+  onboardingCompleted?: boolean
   /** Version of the welcome/changelog modal already dismissed by the user. */
   seenAppVersion?: string | null
 }

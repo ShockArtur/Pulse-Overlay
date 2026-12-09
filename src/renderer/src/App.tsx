@@ -33,6 +33,7 @@ import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
 import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
+import { OnboardingModal } from './components/OnboardingModal'
 import { ResizeHandles } from './components/ResizeHandles'
 import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
@@ -64,6 +65,7 @@ export default function App(): JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [horoscopeOpen, setHoroscopeOpen] = useState(false)
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
   const [updateDismissed, setUpdateDismissed] = useState(false)
@@ -97,7 +99,9 @@ export default function App(): JSX.Element {
       .then((value) => {
         if (!alive) return
         setSettings(value)
-        if (!detachedSection && value.seenAppVersion !== RELEASE_NOTES.version) {
+        if (!detachedSection && value.onboardingCompleted === false) {
+          setOnboardingOpen(true)
+        } else if (!detachedSection && value.seenAppVersion !== RELEASE_NOTES.version) {
           setWhatsNewOpen(true)
           void window.widgetApi.settings
             .save({ seenAppVersion: RELEASE_NOTES.version })
@@ -315,7 +319,7 @@ export default function App(): JSX.Element {
 
   const measureAndResize = useCallback(() => {
     if (!hasBridge || isResizingRef.current) return
-    const force = settingsOpen || horoscopeOpen || whatsNewOpen
+    const force = settingsOpen || horoscopeOpen || whatsNewOpen || onboardingOpen
     let targetHeight: number
     if (force) {
       targetHeight = detachedSection ? 560 : WINDOW_HEIGHT
@@ -344,7 +348,7 @@ export default function App(): JSX.Element {
     lastSentForceRef.current = force
     lastSentHeightRef.current = targetHeight
     void window.widgetApi.window.setContentHeight(targetHeight, force)
-  }, [detachedSection, horoscopeOpen, settingsOpen, whatsNewOpen])
+  }, [detachedSection, horoscopeOpen, onboardingOpen, settingsOpen, whatsNewOpen])
 
   useLayoutEffect(() => {
     if (!settings || !hasBridge) return
@@ -363,7 +367,7 @@ export default function App(): JSX.Element {
       window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [horoscopeOpen, measureAndResize, settings, settingsOpen, whatsNewOpen])
+  }, [horoscopeOpen, measureAndResize, onboardingOpen, settings, settingsOpen, whatsNewOpen])
 
   if (!hasBridge) {
     return (
@@ -802,6 +806,11 @@ export default function App(): JSX.Element {
         <SettingsModal
           settings={settings}
           onPreviewAccent={setPreviewAccent}
+          onOpenOnboarding={() => {
+            setPreviewAccent(null)
+            setSettingsOpen(false)
+            setOnboardingOpen(true)
+          }}
           onClose={() => {
             setPreviewAccent(null)
             setSettingsOpen(false)
@@ -810,6 +819,17 @@ export default function App(): JSX.Element {
             setPreviewAccent(null)
             onSaved(next)
           }}
+        />
+      ) : null}
+
+      {onboardingOpen ? (
+        <OnboardingModal
+          settings={settings}
+          onCompleted={(saved) => {
+            setSettings(saved)
+            setOnboardingOpen(false)
+          }}
+          onClose={() => setOnboardingOpen(false)}
         />
       ) : null}
 

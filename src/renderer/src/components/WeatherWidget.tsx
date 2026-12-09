@@ -1,14 +1,25 @@
 import type { JSX } from 'react'
 import {
+  CloudFog,
+  CloudLightning,
+  CloudRain,
   CloudSun,
   Droplets,
+  Snowflake,
+  Thermometer,
   TriangleAlert,
   Wind
 } from 'lucide-react'
 import type { WeatherLocation } from '../../../shared/types'
 import { useWeather } from '../hooks/useWeather'
 import { formatRelative } from '../utils/format'
-import { formatTemperature, nextPrecipitation, weatherLabel } from '../utils/weather'
+import {
+  extractWeatherAlerts,
+  formatTemperature,
+  nextPrecipitation,
+  weatherLabel
+} from '../utils/weather'
+import type { WeatherAlertKind } from '../utils/weather'
 import { SectionHeader } from './SectionHeader'
 
 interface WeatherWidgetProps {
@@ -17,6 +28,17 @@ interface WeatherWidgetProps {
   onDetach?: () => void
   onAttach?: () => void
   onHide?: () => void
+}
+
+const ALERT_ICONS: Record<WeatherAlertKind, typeof TriangleAlert> = {
+  storm: CloudLightning,
+  blizzard: Snowflake,
+  snow: Snowflake,
+  ice: Snowflake,
+  wind: Wind,
+  rain: CloudRain,
+  fog: CloudFog,
+  temp: Thermometer
 }
 
 export function WeatherWidget({
@@ -28,6 +50,7 @@ export function WeatherWidget({
 }: WeatherWidgetProps): JSX.Element {
   const { data, loading, refreshing, error, refresh } = useWeather(location)
   const precipitation = data ? nextPrecipitation(data.hourly, data.current.time) : ''
+  const alerts = data ? extractWeatherAlerts(data) : []
   const today = data?.daily[0]
 
   return (
@@ -116,6 +139,31 @@ export function WeatherWidget({
               </span>
             ) : null}
           </div>
+
+          {alerts.length > 0 ? (
+            <div className="mt-2 space-y-1">
+              {alerts.map((alert) => {
+                const Icon = ALERT_ICONS[alert.kind]
+                const isDanger = alert.severity === 'danger'
+                return (
+                  <div
+                    key={alert.id}
+                    className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[9.5px] leading-snug ${
+                      isDanger
+                        ? 'border-rose-300/30 bg-rose-400/12 text-rose-100'
+                        : 'border-amber-300/25 bg-amber-400/10 text-amber-100'
+                    }`}
+                  >
+                    <Icon
+                      size={11}
+                      className={`shrink-0 ${isDanger ? 'text-rose-300' : 'text-amber-300'}`}
+                    />
+                    <span className="min-w-0 truncate">{alert.label}</span>
+                  </div>
+                )
+              })}
+            </div>
+          ) : null}
         </div>
       )}
     </section>
