@@ -52,6 +52,19 @@ const patch = `(() => {
       return original.apply(this, arguments);
     };
   }
+
+  if (window.Navigator?.prototype) {
+    try {
+      Object.defineProperty(window.Navigator.prototype, 'setAppBadge', {
+        configurable: true,
+        value: () => Promise.resolve()
+      });
+      Object.defineProperty(window.Navigator.prototype, 'clearAppBadge', {
+        configurable: true,
+        value: () => Promise.resolve()
+      });
+    } catch (_) {}
+  }
 })();`
 
 void webFrame.executeJavaScript(patch).catch((error) => {

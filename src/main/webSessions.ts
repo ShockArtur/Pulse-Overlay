@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, session, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, session, shell } from 'electron'
 import { join } from 'node:path'
 import type { WebMessage, WebServiceId, WebSessionState } from '../shared/types'
 import { WEB_SERVICES } from '../shared/types'
@@ -187,6 +187,13 @@ export async function openWebSession(
   window.webContents.on('did-finish-load', () => {
     reloadAttempts = 0
     clearUnresponsiveTimer()
+    if (process.platform === 'win32' || process.platform === 'darwin') {
+      try {
+        app.setBadgeCount(0)
+      } catch {
+        // Ignore badge reset error.
+      }
+    }
     void flushSession(window.webContents.session)
     syncUnreadFromTitle()
     if (background) return
