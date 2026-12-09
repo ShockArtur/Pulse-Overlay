@@ -17,9 +17,13 @@ function SkeletonItem(): JSX.Element {
 
 interface NewsWidgetProps {
   feeds: string[]
+  groups?: import('../../../shared/types').NewsGroup[]
+  activeGroupId?: string | null
+  onSelectGroup?: (groupId: string | null) => void
   limit: number
   refreshSec: number
   priorities?: Record<string, NewsPriority>
+  dndActive?: boolean
   detached?: boolean
   onDetach?: () => void
   onAttach?: () => void
@@ -28,16 +32,22 @@ interface NewsWidgetProps {
 
 export function NewsWidget({
   feeds,
+  groups = [],
+  activeGroupId = null,
+  onSelectGroup,
   limit,
   refreshSec,
   priorities,
+  dndActive = false,
   detached = false,
   onDetach,
   onAttach,
   onHide
 }: NewsWidgetProps): JSX.Element {
+  const selectedGroup = activeGroupId ? groups.find((group) => group.id === activeGroupId) ?? null : null
+  const activeFeeds = selectedGroup && selectedGroup.feeds.length > 0 ? selectedGroup.feeds : feeds
   const { items, totalCount, loading, refreshing, error, fetchedAt, cleared, refresh, clear, restore } =
-    useNews(feeds, limit, refreshSec, priorities)
+    useNews(activeFeeds, limit, refreshSec, priorities)
   const extraCount = Math.max(0, totalCount - items.length)
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set())
   const seenIdsRef = useRef<Set<string> | null>(null)
@@ -45,7 +55,7 @@ export function NewsWidget({
   useEffect(() => {
     if (loading || items.length === 0) return
     const currentIds = new Set(items.map((item) => item.id))
-    if (seenIdsRef.current === null) {
+    if (seenIdsRef.current === null || dndActive) {
       seenIdsRef.current = currentIds
       return
     }
@@ -75,7 +85,7 @@ export function NewsWidget({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [items, loading])
+  }, [dndActive, items, loading])
 
   const openLink = (event: MouseEvent<HTMLAnchorElement>, url: string): void => {
     event.preventDefault()
@@ -122,6 +132,39 @@ export function NewsWidget({
         onHide={detached ? undefined : onHide}
         hideTitle="Скрыть блок «Новости»"
       />
+
+      {groups.length > 0 && onSelectGroup ? (
+        <div className="no-drag mt-2 flex items-center gap-1 overflow-x-auto pb-0.5">
+          <button
+            type="button"
+            onClick={() => onSelectGroup(null)}
+            className={`shrink-0 rounded-md border px-2 py-0.5 text-[9.5px] font-medium transition ${
+              selectedGroup === null
+                ? 'border-cyan-300/35 bg-cyan-300/15 text-cyan-100'
+                : 'border-white/[0.07] bg-white/[0.025] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+            }`}
+          >
+            Все
+          </button>
+          {groups.map((group) => {
+            const active = selectedGroup?.id === group.id
+            return (
+              <button
+                key={group.id}
+                type="button"
+                onClick={() => onSelectGroup(group.id)}
+                className={`shrink-0 rounded-md border px-2 py-0.5 text-[9.5px] font-medium transition ${
+                  active
+                    ? 'border-cyan-300/35 bg-cyan-300/15 text-cyan-100'
+                    : 'border-white/[0.07] bg-white/[0.025] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+                }`}
+              >
+                {group.name}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
 
       {loading && items.length === 0 ? (
         <div className="mt-1 divide-y divide-white/[0.05]">

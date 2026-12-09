@@ -5,6 +5,7 @@ import {
   CornerDownLeft,
   Download,
   ExternalLink,
+  FolderPlus,
   Loader2,
   MapPin,
   Maximize2,
@@ -12,15 +13,18 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Trash2,
   X
 } from 'lucide-react'
 import type {
   AccentTheme,
   Corner,
   MessengerSource,
+  NewsGroup,
   NewsPriority,
   NotificationCapabilities,
   Settings,
+  TrafficCity,
   UpdateInfo,
   WeatherCity,
   WebServiceId,
@@ -36,8 +40,10 @@ import {
 import {
   ACCENT_THEME_META,
   CORNER_LABELS,
+  DEFAULT_DND_SETTINGS,
   DEFAULT_NEWS_LIMIT,
   DEFAULT_NEWS_REFRESH_SEC,
+  DEFAULT_TRAFFIC_LOCATION,
   DEFAULT_WEATHER_LOCATION,
   HOTKEY,
   MAX_NEWS_LIMIT,
@@ -105,7 +111,6 @@ function parseFeeds(value: string): { feeds: string[]; error: string | null } {
 
   if (invalid.length > 0) return { feeds, error: `Некорректный URL: ${invalid[0]}` }
   if (feeds.length === 0) return { feeds, error: 'Добавьте хотя бы одну RSS-ленту' }
-  if (feeds.length > 8) return { feeds, error: 'Можно использовать не более 8 лент' }
   return { feeds, error: null }
 }
 
@@ -138,6 +143,11 @@ export function SettingsModal({
   const [cityResults, setCityResults] = useState<WeatherCity[]>([])
   const [citySearching, setCitySearching] = useState(false)
   const [cityError, setCityError] = useState<string | null>(null)
+  const [trafficQuery, setTrafficQuery] = useState('')
+  const [trafficResults, setTrafficResults] = useState<TrafficCity[]>([])
+  const [trafficSearching, setTrafficSearching] = useState(false)
+  const [trafficError, setTrafficError] = useState<string | null>(null)
+  const [newGroupName, setNewGroupName] = useState('')
   const [autoLaunch, setAutoLaunch] = useState(false)
   const [autoLaunchBusy, setAutoLaunchBusy] = useState(false)
   const [appVersion, setAppVersion] = useState<string | null>(null)
@@ -236,6 +246,40 @@ export function SettingsModal({
     }
   }, [cityQuery])
 
+  useEffect(() => {
+    const query = trafficQuery.trim()
+    if (query.length < 2) {
+      setTrafficResults([])
+      setTrafficSearching(false)
+      setTrafficError(null)
+      return
+    }
+
+    let alive = true
+    setTrafficSearching(true)
+    setTrafficError(null)
+    const timer = window.setTimeout(() => {
+      window.widgetApi.traffic
+        .searchCities(query)
+        .then((results) => {
+          if (!alive) return
+          setTrafficResults(results)
+          setTrafficSearching(false)
+        })
+        .catch((searchError: unknown) => {
+          if (!alive) return
+          setTrafficResults([])
+          setTrafficSearching(false)
+          setTrafficError(formatIpcError(searchError, 'Не удалось найти населённый пункт'))
+        })
+    }, 300)
+
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [trafficQuery])
+
   const selectedCapability =
     draft.messengerSource === 'system'
       ? capabilities?.system
@@ -266,6 +310,9 @@ export function SettingsModal({
   const hiddenMessengers = draft.hiddenMessengers ?? []
   const hiddenSections = draft.hiddenSections ?? []
   const weatherLocation = draft.weatherLocation ?? DEFAULT_WEATHER_LOCATION
+  const trafficLocation = draft.trafficLocation ?? DEFAULT_TRAFFIC_LOCATION
+  const dnd = draft.dnd ?? DEFAULT_DND_SETTINGS
+  const newsGroups = draft.newsGroups ?? []
 
   const toggleSection = (section: WidgetSection): void => {
     const willHide = !hiddenSections.includes(section)
@@ -393,6 +440,8 @@ export function SettingsModal({
     try {
       const saved = await window.widgetApi.settings.save({
         rssFeeds: parsed.feeds,
+        newsGroups: draft.newsGroups ?? [],
+        activeNewsGroupId: draft.activeNewsGroupId ?? null,
         newsFeedPriorities: draft.newsFeedPriorities,
         newsLimit: draft.newsLimit,
         newsRefreshSec: draft.newsRefreshSec,
@@ -409,7 +458,9 @@ export function SettingsModal({
         messengerView: draft.messengerView,
         hiddenMessengers: draft.hiddenMessengers,
         hiddenSections: draft.hiddenSections,
-        weatherLocation: draft.weatherLocation
+        weatherLocation: draft.weatherLocation,
+        trafficLocation: draft.trafficLocation,
+        dnd: draft.dnd
       })
       setSaving(false)
       onSaved(saved)
@@ -845,6 +896,190 @@ export function SettingsModal({
             </p>
           </section>
 
+          <section>
+            <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+              Режим «Не беспокоить»
+            </h3>
+            <div className="space-y-2 rounded-xl border border-white/[0.07] bg-black/15 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10.5px] text-slate-200">Не беспокоить</p>
+                  <p className="mt-0.5 text-[8.5px] text-slate-500">
+                    Скрывает вспышки и поднятие прозрачности при новых событиях
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={dnd.enabled}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      dnd: {
+                        ...dnd,
+                        enabled: !dnd.enabled,
+                        ...(dnd.enabled ? { until: null } : {})
+                      }
+                    })
+                  }
+                  className={`relative h-5 w-9 shrink-0 rounded-full border transition ${
+                    dnd.enabled
+                      ? 'border-amber-300/35 bg-amber-300/25'
+                      : 'border-white/10 bg-white/[0.06]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all ${
+                      dnd.enabled ? 'left-[18px]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      dnd: {
+                        ...dnd,
+                        until: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+                      }
+                    })
+                  }
+                  className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[9px] text-slate-300 transition hover:bg-white/[0.08]"
+                >
+                  На 1 час
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = new Date()
+                    target.setHours(8, 0, 0, 0)
+                    if (target.getTime() <= Date.now()) target.setDate(target.getDate() + 1)
+                    setDraft({
+                      ...draft,
+                      dnd: { ...dnd, until: target.toISOString() }
+                    })
+                  }}
+                  className="rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[9px] text-slate-300 transition hover:bg-white/[0.08]"
+                >
+                  До утра (08:00)
+                </button>
+                {dnd.until && Date.parse(dnd.until) > Date.now() ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        dnd: { ...dnd, until: null }
+                      })
+                    }
+                    className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-2 py-1 text-[9px] text-amber-200 transition hover:bg-amber-300/20"
+                  >
+                    Сбросить (до{' '}
+                    {new Date(dnd.until).toLocaleTimeString('ru-RU', {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                    )
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="border-t border-white/[0.06] pt-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] text-slate-300">По расписанию</p>
+                    <p className="text-[8.5px] text-slate-500">Ежедневный ночной режим</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={dnd.scheduleEnabled}
+                    onClick={() =>
+                      setDraft({
+                        ...draft,
+                        dnd: { ...dnd, scheduleEnabled: !dnd.scheduleEnabled }
+                      })
+                    }
+                    className={`relative h-5 w-9 shrink-0 rounded-full border transition ${
+                      dnd.scheduleEnabled
+                        ? 'border-cyan-300/30 bg-cyan-300/25'
+                        : 'border-white/10 bg-white/[0.06]'
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all ${
+                        dnd.scheduleEnabled ? 'left-[18px]' : 'left-0.5'
+                      }`}
+                    />
+                  </button>
+                </div>
+                {dnd.scheduleEnabled ? (
+                  <div className="mt-2 flex items-center gap-2 text-[9.5px] text-slate-300">
+                    <span>с</span>
+                    <input
+                      type="time"
+                      value={dnd.scheduleStart}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          dnd: { ...dnd, scheduleStart: event.target.value }
+                        })
+                      }
+                      className="rounded-lg border border-white/10 bg-black/30 px-2 py-1 font-mono text-[10px] text-slate-200 outline-none focus:border-cyan-300/35"
+                    />
+                    <span>до</span>
+                    <input
+                      type="time"
+                      value={dnd.scheduleEnd}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          dnd: { ...dnd, scheduleEnd: event.target.value }
+                        })
+                      }
+                      className="rounded-lg border border-white/10 bg-black/30 px-2 py-1 font-mono text-[10px] text-slate-200 outline-none focus:border-cyan-300/35"
+                    />
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
+                <div>
+                  <p className="text-[10px] text-slate-300">Авто в играх и полном экране</p>
+                  <p className="text-[8.5px] text-slate-500">
+                    Включать при полноэкранном приложении или игре
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={dnd.fullscreenAuto}
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      dnd: { ...dnd, fullscreenAuto: !dnd.fullscreenAuto }
+                    })
+                  }
+                  className={`relative h-5 w-9 shrink-0 rounded-full border transition ${
+                    dnd.fullscreenAuto
+                      ? 'border-cyan-300/30 bg-cyan-300/25'
+                      : 'border-white/10 bg-white/[0.06]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all ${
+                      dnd.fullscreenAuto ? 'left-[18px]' : 'left-0.5'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </section>
+
           <section className="rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2.5">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -1022,9 +1257,102 @@ export function SettingsModal({
           <section>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
+                Загруженность дорог (Пробки)
+              </h3>
+              <span className="text-[8px] text-cyan-300/60">по населённому пункту</span>
+            </div>
+            <div className="rounded-xl border border-white/[0.07] bg-white/[0.018] p-2.5">
+              <div className="flex items-start gap-2">
+                <MapPin size={13} className="mt-0.5 shrink-0 text-amber-300/80" />
+                <div className="min-w-0">
+                  <p className="truncate text-[10.5px] font-medium text-slate-200">
+                    {trafficLocation.name}
+                  </p>
+                  <p className="truncate text-[8.5px] text-slate-600">
+                    {trafficLocation.subtitle ?? `Регион #${trafficLocation.regionId}`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="relative mt-2">
+                <Search
+                  size={12}
+                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-600"
+                />
+                <input
+                  type="search"
+                  value={trafficQuery}
+                  onChange={(event) => setTrafficQuery(event.target.value)}
+                  placeholder="Найти город или населённый пункт…"
+                  className="w-full rounded-lg border border-white/10 bg-black/25 py-1.5 pl-7 pr-8 text-[10px] text-slate-300 outline-none transition placeholder:text-slate-700 focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
+                />
+                {trafficSearching ? (
+                  <Loader2
+                    size={12}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-cyan-300/60"
+                  />
+                ) : null}
+              </div>
+
+              {trafficQuery.trim().length >= 2 ? (
+                <div className="mt-1 max-h-32 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#0b111e]">
+                  {trafficResults.length > 0 ? (
+                    trafficResults.map((city) => (
+                      <button
+                        key={city.id}
+                        type="button"
+                        onClick={() => {
+                          setDraft({
+                            ...draft,
+                            trafficLocation: {
+                              name: city.name,
+                              regionId: city.id,
+                              ...(city.subtitle ? { subtitle: city.subtitle } : {}),
+                              ...(city.latitude !== undefined ? { latitude: city.latitude } : {}),
+                              ...(city.longitude !== undefined ? { longitude: city.longitude } : {})
+                            }
+                          })
+                          setTrafficQuery('')
+                          setTrafficResults([])
+                        }}
+                        className="flex w-full items-center justify-between gap-2 border-b border-white/[0.04] px-2.5 py-1.5 text-left transition last:border-0 hover:bg-white/[0.055]"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate text-[10px] text-slate-300">
+                            {city.name}
+                          </span>
+                          {city.subtitle ? (
+                            <span className="block truncate text-[8px] text-slate-600">
+                              {city.subtitle}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="shrink-0 font-mono text-[8px] text-slate-700">
+                          #{city.id}
+                        </span>
+                      </button>
+                    ))
+                  ) : !trafficSearching && !trafficError ? (
+                    <p className="px-2.5 py-2 text-[9px] text-slate-600">Ничего не найдено</p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {trafficError ? (
+                <p className="mt-1.5 text-[8.5px] leading-snug text-rose-300/80">{trafficError}</p>
+              ) : null}
+            </div>
+            <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+              Выставляется вручную. Для крупных городов показывается балл пробок, для малых — ссылка на карту.
+            </p>
+          </section>
+
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
                 Ленты новостей и Telegram
               </h3>
-              <span className="text-[8.5px] text-slate-500">{feedCount} / 8</span>
+              <span className="text-[8.5px] text-slate-500">{feedCount} источников</span>
             </div>
             <div className="glass-inset mb-2.5 rounded-xl px-3 py-2.5">
               <div className="flex items-center justify-between">
@@ -1089,9 +1417,133 @@ export function SettingsModal({
               className="w-full resize-none rounded-xl border border-white/10 bg-black/25 px-3 py-2 font-mono text-[9.5px] leading-relaxed text-slate-300 outline-none transition placeholder:text-slate-700 focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
             />
             <p className="mt-1.5 text-[9px] leading-snug text-slate-400">
-              По одному URL на строку (до 8): поддерживаются RSS/Atom и публичные каналы{' '}
+              По одному URL на строку (без ограничения количества): поддерживаются RSS/Atom и публичные каналы{' '}
               <span className="text-slate-300">https://t.me/...</span>.
             </p>
+            {(() => {
+              const activeFeeds = parseFeeds(feedsText).feeds
+              const createGroup = (): void => {
+                const name = newGroupName.trim()
+                if (!name) return
+                const id = `grp-${Date.now().toString(36)}`
+                const nextGroup: NewsGroup = { id, name: name.slice(0, 80), feeds: [] }
+                setDraft((prev) => ({
+                  ...prev,
+                  newsGroups: [...(prev.newsGroups ?? []), nextGroup]
+                }))
+                setNewGroupName('')
+              }
+              const removeGroup = (groupId: string): void => {
+                setDraft((prev) => ({
+                  ...prev,
+                  newsGroups: (prev.newsGroups ?? []).filter((g) => g.id !== groupId),
+                  activeNewsGroupId:
+                    prev.activeNewsGroupId === groupId ? null : prev.activeNewsGroupId
+                }))
+              }
+              const toggleFeedInGroup = (groupId: string, feedUrl: string): void => {
+                setDraft((prev) => ({
+                  ...prev,
+                  newsGroups: (prev.newsGroups ?? []).map((g) => {
+                    if (g.id !== groupId) return g
+                    const exists = g.feeds.includes(feedUrl)
+                    return {
+                      ...g,
+                      feeds: exists
+                        ? g.feeds.filter((url) => url !== feedUrl)
+                        : [...g.feeds, feedUrl]
+                    }
+                  })
+                }))
+              }
+              return (
+                <div className="mt-2.5 space-y-2 rounded-xl border border-white/[0.07] bg-black/15 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[9.5px] font-medium text-slate-300">
+                      Папки / группы лент
+                    </span>
+                    <span className="text-[8.5px] text-slate-500">{newsGroups.length} папок</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={newGroupName}
+                      onChange={(event) => setNewGroupName(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          createGroup()
+                        }
+                      }}
+                      placeholder="Название папки (напр. Финансы, IT)…"
+                      className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/25 px-2.5 py-1 text-[10px] text-slate-200 outline-none placeholder:text-slate-600 focus:border-cyan-300/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={createGroup}
+                      disabled={!newGroupName.trim()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-2 py-1 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/20 disabled:opacity-40"
+                    >
+                      <FolderPlus size={11} />
+                      Создать
+                    </button>
+                  </div>
+                  {newsGroups.length > 0 ? (
+                    <div className="space-y-2">
+                      {newsGroups.map((group) => (
+                        <div
+                          key={group.id}
+                          className="rounded-lg border border-white/[0.06] bg-white/[0.02] p-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[10px] font-medium text-slate-200">
+                              {group.name}{' '}
+                              <span className="text-[8.5px] text-slate-500">
+                                ({group.feeds.length})
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeGroup(group.id)}
+                              className="text-slate-500 transition hover:text-rose-300"
+                              title="Удалить папку"
+                              aria-label={`Удалить папку ${group.name}`}
+                            >
+                              <Trash2 size={11} />
+                            </button>
+                          </div>
+                          {activeFeeds.length > 0 ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1">
+                              {activeFeeds.map((feedUrl) => {
+                                const included = group.feeds.includes(feedUrl)
+                                const shortLabel = feedUrl
+                                  .replace(/^https?:\/\/(www\.)?/i, '')
+                                  .replace(/^t\.me\//i, '@')
+                                return (
+                                  <button
+                                    key={feedUrl}
+                                    type="button"
+                                    onClick={() => toggleFeedInGroup(group.id, feedUrl)}
+                                    className={`max-w-[160px] truncate rounded border px-1.5 py-0.5 font-mono text-[8.5px] transition ${
+                                      included
+                                        ? 'border-cyan-300/35 bg-cyan-300/15 text-cyan-100'
+                                        : 'border-white/[0.06] bg-black/20 text-slate-500 hover:text-slate-300'
+                                    }`}
+                                    title={feedUrl}
+                                  >
+                                    {shortLabel}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              )
+            })()}
             {(() => {
               const activeFeeds = parseFeeds(feedsText).feeds
               if (activeFeeds.length === 0) return null

@@ -16,9 +16,11 @@ import {
 import { WEB_SERVICES } from '../shared/types'
 import type { WebServiceId } from '../shared/types'
 import { registerIpcHandlers } from './ipc'
+import { disposeDndManager, initDndManager } from './dnd'
 import { SettingsStore } from './settings'
 import { createAppTray } from './tray'
 import { disposeSystemNotifications, startSystemNotifications } from './systemNotifications'
+import { flushMessageHistory } from './messageHistory'
 import { disposeWebSessions, flushWebSessions, openWebSession } from './webSessions'
 import {
   broadcastToOverlayWindows,
@@ -172,6 +174,17 @@ async function bootstrap(): Promise<void> {
   })
 
   registerIpcHandlers(store)
+  initDndManager({
+    getSettings: () => store.get(),
+    onTimerExpired: async () => {
+      const current = store.get()
+      if (!current.dnd.until) return
+      const next = await store.save({
+        dnd: { ...current.dnd, until: null }
+      })
+      broadcastToOverlayWindows('settings:updated', next)
+    }
+  })
   syncDetachedWindows(settings)
   createAppTray(window, store, quitApplication)
 
@@ -236,6 +249,8 @@ if (!hasSingleInstanceLock) {
     void flushWebSessions()
       .catch((error: unknown) => console.warn('[web] flush before quit failed:', error))
       .finally(() => {
+        flushMessageHistory()
+        disposeDndManager()
         disposeSystemNotifications()
         disposeWebSessions()
         app.quit()

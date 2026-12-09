@@ -18,6 +18,7 @@ import type {
   DetachedWindowConfig,
   MessengerSource,
   MessengerView,
+  NewsGroup,
   NewsPriority,
   Settings,
   SystemNotificationFilter,
@@ -40,9 +41,10 @@ import {
   NEWS_REFRESH_OPTIONS_SEC,
   WINDOW_WIDTH
 } from '../shared/defaults'
+import { normalizeDndSettings } from './dnd'
+import { normalizeTrafficLocation } from './traffic'
 import { normalizeWeatherLocation } from './weather'
 
-const MAX_FEEDS = 8
 const MAX_FEED_LENGTH = 2048
 
 export function isHttpUrl(value: string): boolean {
@@ -62,7 +64,6 @@ export function normalizeFeedList(input: unknown, fallback: string[]): string[] 
     const url = value.trim()
     if (!isHttpUrl(url)) continue
     unique.add(url)
-    if (unique.size >= MAX_FEEDS) break
   }
   return unique.size > 0 ? [...unique] : [...fallback]
 }
@@ -173,6 +174,31 @@ function normalizeDetachedWindows(
   return result
 }
 
+function normalizeNewsGroups(input: unknown, fallback?: NewsGroup[]): NewsGroup[] {
+  if (!Array.isArray(input)) return fallback ? fallback.map((g) => ({ ...g, feeds: [...g.feeds] })) : []
+  const result: NewsGroup[] = []
+  const seenIds = new Set<string>()
+  for (const raw of input) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const obj = raw as Record<string, unknown>
+    const id = typeof obj.id === 'string' ? obj.id.trim().slice(0, 64) : ''
+    const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 80) : ''
+    if (!id || !name || seenIds.has(id)) continue
+    seenIds.add(id)
+    const rawFeeds = Array.isArray(obj.feeds) ? obj.feeds : []
+    const feeds = [
+      ...new Set(
+        rawFeeds
+          .filter((value): value is string => typeof value === 'string')
+          .map((value) => value.trim())
+          .filter((value) => isHttpUrl(value))
+      )
+    ]
+    result.push({ id, name, feeds })
+  }
+  return result
+}
+
 function normalizeFeedPriorities(
   input: unknown,
   feeds: string[],
@@ -216,9 +242,18 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
   )
 
   const nextFeeds = normalizeFeedList(candidate.rssFeeds, base.rssFeeds)
+  const nextGroups = normalizeNewsGroups(candidate.newsGroups, base.newsGroups)
+  const rawActiveGroup =
+    'activeNewsGroupId' in candidate ? candidate.activeNewsGroupId : base.activeNewsGroupId
+  const activeNewsGroupId =
+    typeof rawActiveGroup === 'string' && nextGroups.some((g) => g.id === rawActiveGroup)
+      ? rawActiveGroup
+      : null
 
   return {
     rssFeeds: nextFeeds,
+    newsGroups: nextGroups,
+    activeNewsGroupId,
     newsFeedPriorities: normalizeFeedPriorities(
       candidate.newsFeedPriorities,
       nextFeeds,
@@ -300,6 +335,8 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
       return order
     })(),
     weatherLocation: normalizeWeatherLocation(candidate.weatherLocation, base.weatherLocation),
+    trafficLocation: normalizeTrafficLocation(candidate.trafficLocation, base.trafficLocation),
+    dnd: normalizeDndSettings(candidate.dnd, base.dnd),
     seenAppVersion:
       candidate.seenAppVersion === null
         ? null

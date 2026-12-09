@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { JSX } from 'react'
 import {
   Activity,
+  Car,
   CloudSun,
   CornerDownLeft,
   Download,
@@ -14,7 +15,7 @@ import {
   X
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { AccentTheme, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
+import type { AccentTheme, DndStatus, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
 import {
   HOTKEY,
@@ -35,6 +36,7 @@ import { NewsWidget } from './components/NewsWidget'
 import { ResizeHandles } from './components/ResizeHandles'
 import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
+import { TrafficWidget } from './components/TrafficWidget'
 import { WhatsNewModal } from './components/WhatsNewModal'
 import { formatHotkey, formatIpcError } from './utils/format'
 
@@ -44,6 +46,7 @@ const SECTION_ICONS: Record<WidgetSection, LucideIcon> = {
   messengers: MessagesSquare,
   news: Newspaper,
   weather: CloudSun,
+  traffic: Car,
   horoscope: Sparkles
 }
 
@@ -71,6 +74,11 @@ export default function App(): JSX.Element {
   const [reloadToken, setReloadToken] = useState(0)
   const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
   const [dragOverSection, setDragOverSection] = useState<WidgetSection | null>(null)
+  const [dndStatus, setDndStatus] = useState<DndStatus>({
+    active: false,
+    reasons: [],
+    until: null
+  })
   const headerRef = useRef<HTMLDivElement>(null)
   const mainRef = useRef<HTMLElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -115,6 +123,12 @@ export default function App(): JSX.Element {
     return window.widgetApi.settings.onChange((next) => {
       setSettings(next)
     })
+  }, [])
+
+  useEffect(() => {
+    if (!hasBridge) return
+    void window.widgetApi.dnd.getStatus().then(setDndStatus).catch(() => undefined)
+    return window.widgetApi.dnd.onUpdate(setDndStatus)
   }, [])
 
   useEffect(() => {
@@ -181,6 +195,42 @@ export default function App(): JSX.Element {
       console.warn('Failed to toggle messengerView:', error)
     }
   }, [settings])
+
+  const selectNewsGroup = useCallback(async (groupId: string | null) => {
+    try {
+      const saved = await window.widgetApi.settings.save({ activeNewsGroupId: groupId })
+      setSettings(saved)
+    } catch (error) {
+      console.warn('Failed to select news group:', error)
+    }
+  }, [])
+
+  const toggleDndManual = useCallback(async (enabled: boolean) => {
+    try {
+      const status = await window.widgetApi.dnd.setManual(enabled)
+      setDndStatus(status)
+    } catch (error) {
+      console.warn('Failed to toggle DND:', error)
+    }
+  }, [])
+
+  const startDndTimer = useCallback(async (preset: '1h' | 'morning') => {
+    try {
+      const status = await window.widgetApi.dnd.startTimer(preset)
+      setDndStatus(status)
+    } catch (error) {
+      console.warn('Failed to start DND timer:', error)
+    }
+  }, [])
+
+  const clearDndTimer = useCallback(async () => {
+    try {
+      const status = await window.widgetApi.dnd.clearTimer()
+      setDndStatus(status)
+    } catch (error) {
+      console.warn('Failed to clear DND timer:', error)
+    }
+  }, [])
 
   const installUpdate = useCallback(async () => {
     if (!updateInfo || updating) return
@@ -392,6 +442,7 @@ export default function App(): JSX.Element {
             source={settings.messengerSource}
             view={settings.messengerView ?? 'tabs'}
             hiddenMessengers={settings.hiddenMessengers}
+            dndActive={dndStatus.active}
             onToggleView={() => void toggleMessengerView()}
             onOpenSettings={openSettings}
             {...commonProps}
@@ -401,14 +452,20 @@ export default function App(): JSX.Element {
         return (
           <NewsWidget
             feeds={settings.rssFeeds}
+            groups={settings.newsGroups ?? []}
+            activeGroupId={settings.activeNewsGroupId ?? null}
+            onSelectGroup={(groupId) => void selectNewsGroup(groupId)}
             limit={settings.newsLimit}
             refreshSec={settings.newsRefreshSec}
             priorities={settings.newsFeedPriorities}
+            dndActive={dndStatus.active}
             {...commonProps}
           />
         )
       case 'weather':
         return <WeatherWidget location={settings.weatherLocation} {...commonProps} />
+      case 'traffic':
+        return <TrafficWidget location={settings.trafficLocation} {...commonProps} />
       case 'horoscope':
         return (
           <HoroscopeWidget
@@ -500,6 +557,10 @@ export default function App(): JSX.Element {
           alwaysOnTop={settings.alwaysOnTop}
           onToggleAlwaysOnTop={() => void toggleAlwaysOnTop()}
           onOpenSettings={openSettings}
+          dndStatus={dndStatus}
+          onToggleDndManual={(enabled) => void toggleDndManual(enabled)}
+          onStartDndTimer={(preset) => void startDndTimer(preset)}
+          onClearDndTimer={() => void clearDndTimer()}
         />
         {updateInfo?.available && !updateDismissed ? (
           <div className="border-b border-cyan-300/20 bg-cyan-400/10 px-3.5 py-1.5 text-[10px] text-cyan-100">
@@ -723,10 +784,16 @@ export default function App(): JSX.Element {
         className="relative z-10 flex h-5 shrink-0 items-center justify-between border-t border-white/[0.055] px-4 text-[9.5px] text-slate-400"
       >
         <span className="flex items-center gap-1.5">
-          <span className="size-1 rounded-full bg-emerald-300/80 shadow-[0_0_6px_rgba(110,231,183,0.5)]" />
+          <span
+            className={`size-1 rounded-full ${
+              dndStatus.active
+                ? 'bg-amber-300 shadow-[0_0_6px_rgba(252,211,77,0.6)]'
+                : 'bg-emerald-300/80 shadow-[0_0_6px_rgba(110,231,183,0.5)]'
+            }`}
+          />
           {settings.alwaysOnTop ? 'always on top' : 'windowed'}
           <span className="text-slate-600">·</span>
-          <span>local-first</span>
+          <span>{dndStatus.active ? 'не беспокоить' : 'local-first'}</span>
         </span>
         <span className="font-mono tracking-wide text-slate-400">{formatHotkey(HOTKEY)}</span>
       </footer>

@@ -1,7 +1,9 @@
 import type {
   AccentTheme,
   Corner,
+  DndSettings,
   Settings,
+  TrafficLocation,
   WeatherLocation,
   WebServiceId,
   WidgetSection,
@@ -53,6 +55,23 @@ export const DEFAULT_WEATHER_LOCATION: WeatherLocation = {
   timezone: 'Europe/Moscow'
 }
 
+export const DEFAULT_TRAFFIC_LOCATION: TrafficLocation = {
+  name: 'Москва',
+  regionId: 213,
+  subtitle: 'Москва и Московская область',
+  latitude: 55.7558,
+  longitude: 37.6173
+}
+
+export const DEFAULT_DND_SETTINGS: DndSettings = {
+  enabled: false,
+  until: null,
+  scheduleEnabled: false,
+  scheduleStart: '23:00',
+  scheduleEnd: '08:00',
+  fullscreenAuto: true
+}
+
 export const ZODIAC_META: Record<ZodiacSign, { label: string; glyph: string; dates: string }> = {
   aries: { label: 'Овен', glyph: '♈', dates: '21.03–19.04' },
   taurus: { label: 'Телец', glyph: '♉', dates: '20.04–20.05' },
@@ -79,6 +98,7 @@ export const SECTION_LABELS: Record<WidgetSection, string> = {
   messengers: 'Мессенджеры',
   news: 'Новости',
   weather: 'Погода',
+  traffic: 'Пробки',
   horoscope: 'Гороскоп'
 }
 
@@ -119,24 +139,26 @@ export const ACCENT_THEME_META: Record<
 }
 
 export const RELEASE_NOTES = {
-  version: '0.2.2',
+  version: '0.2.7',
   features: [
-    'Мессенджеры: Web-сессии, уведомления ОС Windows (WinRT) или демо-режим',
-    'Новости: RSS/Atom-ленты и публичные Telegram-каналы (1–15 строк)',
-    'Погода по выбранному городу и ежедневный гороскоп',
-    'Независимые вынесенные окна блоков, регулировка размеров и Ctrl + Shift + Space'
+    'Мессенджеры: Web-сессии, уведомления ОС Windows (WinRT) или демо-режим с сохранением истории на диск',
+    'Новости: безлимитные RSS/Atom-ленты и Telegram-каналы с папками и приоритетами',
+    'Погода и Пробки по выбранному населённому пункту, а также ежедневный гороскоп',
+    'Режим «Не беспокоить» по таймеру, расписанию и в полноэкранных приложениях/играх'
   ],
   updates: [
-    'Интеграция с уведомлениями ОС Windows (WinRT UserNotificationListener) для режима «Система (Windows)»',
-    'Автофильтрация уведомлений Telegram, WhatsApp, VK, MAX и браузеров + режим «Все приложения»',
-    'Проверка доступа ОС и быстрый переход в Параметры конфиденциальности Windows',
-    'Регулировка размера окон за края/углы и вынос отдельных блоков в независимые окна'
+    'Сохранение последних 20 сообщений на каждый сервис на диск (messages.json) с восстановлением после перезапуска',
+    'Режим «Не беспокоить»: вручную, на 1 час / до утра, по расписанию и автоматически в играх/полном экране',
+    'Снято ограничение в 8 новостных источников и добавлены папки/группы лент с переключением в виджете',
+    'Новый блок «Пробки»: загруженность дорог (баллы, тренд, карта) по выбранному населённому пункту'
   ]
 } as const
 
 export function createDefaultSettings(): Settings {
   return {
     rssFeeds: [...DEFAULT_RSS_FEEDS],
+    newsGroups: [],
+    activeNewsGroupId: null,
     newsFeedPriorities: {},
     newsLimit: DEFAULT_NEWS_LIMIT,
     newsRefreshSec: DEFAULT_NEWS_REFRESH_SEC,
@@ -155,8 +177,10 @@ export function createDefaultSettings(): Settings {
     hiddenMessengers: [],
     enabledWebSessions: [],
     hiddenSections: [],
-    sectionOrder: ['messengers', 'news', 'weather', 'horoscope'],
+    sectionOrder: ['messengers', 'news', 'weather', 'traffic', 'horoscope'],
     weatherLocation: { ...DEFAULT_WEATHER_LOCATION },
+    trafficLocation: { ...DEFAULT_TRAFFIC_LOCATION },
+    dnd: { ...DEFAULT_DND_SETTINGS },
     seenAppVersion: null
   }
 }

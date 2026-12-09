@@ -49,6 +49,7 @@ interface MessengerWidgetProps {
   source: MessengerSource
   view?: MessengerView
   hiddenMessengers?: WebServiceId[]
+  dndActive?: boolean
   onToggleView?: () => void
   onOpenSettings: () => void
   detached?: boolean
@@ -67,6 +68,7 @@ export function MessengerWidget({
   source,
   view = 'tabs',
   hiddenMessengers = [],
+  dndActive = false,
   onToggleView,
   onOpenSettings,
   detached = false,
@@ -125,7 +127,7 @@ export function MessengerWidget({
       seenIdsRef.current = currentIds
       return
     }
-    if (snapshot.activeSource === 'demo') {
+    if (snapshot.activeSource === 'demo' || dndActive) {
       seenIdsRef.current = currentIds
       return
     }
@@ -153,7 +155,7 @@ export function MessengerWidget({
       void window.widgetApi.window.previewOpacity(null)
     }, 1200)
     flashTimersRef.current.add(timer)
-  }, [snapshot])
+  }, [dndActive, snapshot])
 
   if (!activeFeed) {
     return (

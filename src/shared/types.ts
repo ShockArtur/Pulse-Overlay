@@ -37,7 +37,7 @@ export const WEB_SERVICES = ['max', 'telegram', 'vk', 'whatsapp'] as const
 
 export type WebServiceId = (typeof WEB_SERVICES)[number]
 
-export const WIDGET_SECTIONS = ['messengers', 'news', 'weather', 'horoscope'] as const
+export const WIDGET_SECTIONS = ['messengers', 'news', 'weather', 'traffic', 'horoscope'] as const
 
 export type WidgetSection = (typeof WIDGET_SECTIONS)[number]
 
@@ -48,6 +48,61 @@ export type AccentTheme = (typeof ACCENT_THEMES)[number]
 export const NEWS_PRIORITIES = ['high', 'normal', 'low'] as const
 
 export type NewsPriority = (typeof NEWS_PRIORITIES)[number]
+
+export interface NewsGroup {
+  id: string
+  name: string
+  feeds: string[]
+}
+
+export type DndReason = 'manual' | 'timer' | 'schedule' | 'fullscreen'
+
+export interface DndSettings {
+  enabled: boolean
+  /** ISO timestamp when a temporary timer (e.g. 1h or until morning) expires. */
+  until: string | null
+  scheduleEnabled: boolean
+  /** HH:MM local time, e.g. '23:00' */
+  scheduleStart: string
+  /** HH:MM local time, e.g. '08:00' */
+  scheduleEnd: string
+  /** Automatically enable DND when a fullscreen app or game is active. */
+  fullscreenAuto: boolean
+}
+
+export interface DndStatus {
+  active: boolean
+  reasons: DndReason[]
+  until: string | null
+}
+
+export interface TrafficLocation {
+  name: string
+  regionId: number
+  subtitle?: string
+  latitude?: number
+  longitude?: number
+}
+
+export interface TrafficCity {
+  id: number
+  name: string
+  subtitle?: string
+  latitude?: number
+  longitude?: number
+}
+
+export interface TrafficData {
+  location: TrafficLocation
+  available: boolean
+  level: number | null
+  icon: 'green' | 'yellow' | 'red' | 'unknown'
+  hint: string
+  trend: number
+  time: string | null
+  mapUrl: string
+  fetchedAt: string
+}
 
 export interface WeatherLocation {
   name: string
@@ -132,6 +187,10 @@ export interface DetachedWindowConfig {
 export interface Settings {
   /** HTTP(S) RSS/Atom feeds or public Telegram channels, one URL per entry. */
   rssFeeds: string[]
+  /** Named folders/groups of news feeds. */
+  newsGroups?: NewsGroup[]
+  /** Currently selected news group id, or null for all feeds. */
+  activeNewsGroupId?: string | null
   /** Optional per-feed priority ('high' | 'normal' | 'low'). */
   newsFeedPriorities?: Record<string, NewsPriority>
   /** Number of news items displayed in the widget (1..15). */
@@ -170,6 +229,10 @@ export interface Settings {
   sectionOrder: WidgetSection[]
   /** City used by the weather block. */
   weatherLocation: WeatherLocation
+  /** City/settlement used by the road traffic block. */
+  trafficLocation: TrafficLocation
+  /** Do Not Disturb mode settings (schedule, timer, fullscreen/game auto). */
+  dnd: DndSettings
   /** Version of the welcome/changelog modal already dismissed by the user. */
   seenAppVersion?: string | null
 }
@@ -276,6 +339,17 @@ export interface WidgetApi {
   weather: {
     get: (location: WeatherLocation) => Promise<WeatherData>
     searchCities: (query: string) => Promise<WeatherCity[]>
+  }
+  traffic: {
+    get: (location: TrafficLocation) => Promise<TrafficData>
+    searchCities: (query: string) => Promise<TrafficCity[]>
+  }
+  dnd: {
+    getStatus: () => Promise<DndStatus>
+    setManual: (enabled: boolean) => Promise<DndStatus>
+    startTimer: (preset: '1h' | 'morning') => Promise<DndStatus>
+    clearTimer: () => Promise<DndStatus>
+    onUpdate: (callback: (status: DndStatus) => void) => () => void
   }
   window: {
     hide: () => Promise<void>

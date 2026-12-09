@@ -6,10 +6,12 @@ import { CORNERS, WEB_SERVICES, WIDGET_SECTIONS, ZODIAC_SIGNS } from '../shared/
 import type { Corner, WebServiceId, WidgetSection, WindowBounds, ZodiacSign } from '../shared/types'
 import { HOTKEY } from '../shared/defaults'
 import { fetchHoroscope } from './horoscope'
+import { computeTimerUntil, getDndStatus, syncDndWatchers } from './dnd'
 import { getNotificationCapabilities } from './integrations'
 import { fetchNews } from './news'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
+import { fetchTraffic, parseTrafficLocation, searchTrafficCities } from './traffic'
 import { checkForUpdates, downloadAndInstallUpdate } from './updater'
 import {
   fetchWeather,
@@ -99,6 +101,7 @@ export function registerIpcHandlers(store: SettingsStore): void {
     const next = await store.save(patch)
     applyWindowSettings(next, before.corner !== next.corner)
     syncDetachedWindows(next)
+    syncDndWatchers(next.dnd)
     broadcastToOverlayWindows('settings:updated', next)
 
     if (next.messengerSource === 'web' && before.messengerSource !== 'web') {
@@ -131,6 +134,7 @@ export function registerIpcHandlers(store: SettingsStore): void {
     const next = await store.reset()
     applyWindowSettings(next, true)
     syncDetachedWindows(next)
+    syncDndWatchers(next.dnd)
     if (next.messengerSource !== 'system') {
       stopSystemNotifications()
     }
@@ -167,6 +171,66 @@ export function registerIpcHandlers(store: SettingsStore): void {
       throw new Error('Введите минимум 2 символа названия города')
     }
     return searchWeatherCities(rawQuery)
+  })
+
+  handle('traffic:get', async (_event, rawLocation) => {
+    const location = parseTrafficLocation(rawLocation)
+    if (!location) throw new Error('Некорректный населённый пункт для пробок')
+    return fetchTraffic(location)
+  })
+
+  handle('traffic:search', async (_event, rawQuery) => {
+    if (typeof rawQuery !== 'string' || rawQuery.trim().length < 2 || rawQuery.length > 80) {
+      throw new Error('Введите минимум 2 символа названия населённого пункта')
+    }
+    return searchTrafficCities(rawQuery)
+  })
+
+  handle('dnd:status', () => getDndStatus())
+
+  handle('dnd:set-manual', async (_event, rawEnabled) => {
+    if (typeof rawEnabled !== 'boolean') throw new Error('Некорректное состояние «Не беспокоить»')
+    const current = store.get()
+    const next = await store.save({
+      dnd: {
+        ...current.dnd,
+        enabled: rawEnabled,
+        ...(rawEnabled ? {} : { until: null })
+      }
+    })
+    broadcastToOverlayWindows('settings:updated', next)
+    syncDndWatchers(next.dnd)
+    return getDndStatus()
+  })
+
+  handle('dnd:start-timer', async (_event, rawPreset) => {
+    if (rawPreset !== '1h' && rawPreset !== 'morning') {
+      throw new Error('Некорректный таймер «Не беспокоить»')
+    }
+    const current = store.get()
+    const until = computeTimerUntil(rawPreset)
+    const next = await store.save({
+      dnd: {
+        ...current.dnd,
+        until
+      }
+    })
+    broadcastToOverlayWindows('settings:updated', next)
+    syncDndWatchers(next.dnd)
+    return getDndStatus()
+  })
+
+  handle('dnd:clear-timer', async () => {
+    const current = store.get()
+    const next = await store.save({
+      dnd: {
+        ...current.dnd,
+        until: null
+      }
+    })
+    broadcastToOverlayWindows('settings:updated', next)
+    syncDndWatchers(next.dnd)
+    return getDndStatus()
   })
 
   handle('integrations:capabilities', () => getNotificationCapabilities(false))

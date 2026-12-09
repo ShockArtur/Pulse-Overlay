@@ -12,6 +12,12 @@ import type {
   SystemNotificationsSnapshot,
   WebServiceId
 } from '../shared/types'
+import {
+  clearSystemHistory,
+  getSystemHistory,
+  pushSystemItem
+} from './messageHistory'
+import type { StoredSystemItem } from './messageHistory'
 import { broadcastToOverlayWindows } from './window'
 
 interface RawWinToast {
@@ -286,7 +292,7 @@ function classifyToast(
   toast: RawWinToast,
   filterMode: SystemNotificationFilter,
   settings?: Settings | null
-): SystemNotificationItem | null {
+): StoredSystemItem | null {
   if (clearedToastIds.has(toast.id)) return null
 
   const appId = toast.appId.trim()
@@ -364,20 +370,33 @@ function classifyToast(
     appId,
     sender: cleanLine(sender, 120),
     text: cleanLine(text, 320),
-    receivedAt
+    receivedAt,
+    native: isNativeMatch
   }
 }
 
 export function getSystemNotificationsSnapshot(): SystemNotificationsSnapshot {
   const settings = settingsGetter?.() ?? null
   const filterMode: SystemNotificationFilter = settings?.systemNotificationFilter ?? 'messengers'
-  const items: SystemNotificationItem[] = []
+  const byId = new Map<string, SystemNotificationItem>()
+
+  for (const stored of getSystemHistory()) {
+    if (clearedToastIds.has(stored.toastId)) continue
+    if (clearedByMessenger[stored.messenger].has(stored.toastId)) continue
+    if (!stored.native && filterMode !== 'all') continue
+    const { native: _native, ...item } = stored
+    byId.set(item.id, item)
+  }
 
   for (const toast of rawToasts.values()) {
     const mapped = classifyToast(toast, filterMode, settings)
-    if (mapped) items.push(mapped)
+    if (mapped) {
+      const { native: _native, ...item } = mapped
+      byId.set(item.id, item)
+    }
   }
 
+  const items = Array.from(byId.values())
   items.sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
 
   return {
@@ -514,13 +533,19 @@ function handleWorkerJsonLine(line: string): void {
       ? payload.texts.filter((item): item is string => typeof item === 'string')
       : []
 
-    rawToasts.set(id, {
+    const newToast: RawWinToast = {
       id,
       createdAt: typeof payload.createdAt === 'string' ? payload.createdAt : new Date().toISOString(),
       appId: typeof payload.appId === 'string' ? payload.appId : '',
       appName: typeof payload.appName === 'string' ? payload.appName : '',
       texts
-    })
+    }
+    rawToasts.set(id, newToast)
+
+    const classified = classifyToast(newToast, 'all', settingsGetter?.() ?? null)
+    if (classified) {
+      pushSystemItem(classified)
+    }
 
     if (rawToasts.size > MAX_RAW_TOASTS) {
       const oldestKey = rawToasts.keys().next().value
@@ -617,6 +642,7 @@ export function stopSystemNotifications(): void {
 }
 
 export function clearSystemNotifications(messenger?: WebServiceId): void {
+  clearSystemHistory(messenger)
   if (!messenger) {
     for (const id of rawToasts.keys()) {
       clearedToastIds.add(id)

@@ -23,6 +23,22 @@ const api: WidgetApi = {
     get: (location) => ipcRenderer.invoke('weather:get', location),
     searchCities: (query) => ipcRenderer.invoke('weather:search', query)
   },
+  traffic: {
+    get: (location) => ipcRenderer.invoke('traffic:get', location),
+    searchCities: (query) => ipcRenderer.invoke('traffic:search', query)
+  },
+  dnd: {
+    getStatus: () => ipcRenderer.invoke('dnd:status'),
+    setManual: (enabled) => ipcRenderer.invoke('dnd:set-manual', enabled),
+    startTimer: (preset) => ipcRenderer.invoke('dnd:start-timer', preset),
+    clearTimer: () => ipcRenderer.invoke('dnd:clear-timer'),
+    onUpdate: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: Parameters<typeof callback>[0]) =>
+        callback(status)
+      ipcRenderer.on('dnd:update', listener)
+      return () => ipcRenderer.removeListener('dnd:update', listener)
+    }
+  },
   window: {
     hide: () => ipcRenderer.invoke('window:hide'),
     resetPosition: (corner) => ipcRenderer.invoke('window:reset-position', corner),

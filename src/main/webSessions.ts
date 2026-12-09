@@ -3,6 +3,12 @@ import { join } from 'node:path'
 import type { WebMessage, WebServiceId, WebSessionState } from '../shared/types'
 import { WEB_SERVICES } from '../shared/types'
 import { WEB_SERVICE_META } from '../shared/defaults'
+import {
+  clearWebHistory,
+  getWebHistory,
+  HISTORY_LIMIT_PER_SERVICE,
+  pushWebMessage
+} from './messageHistory'
 import { broadcastToOverlayWindows, resourcePath } from './window'
 
 interface SessionRuntime {
@@ -39,14 +45,15 @@ export function getWebSessionStates(): WebSessionState[] {
   return WEB_SERVICES.map((id) => {
     const meta = WEB_SERVICE_META[id]
     const runtime = runtimes.get(id)
+    const messages = runtime ? runtime.messages : getWebHistory(id)
     return {
       id,
       name: meta.name,
       url: meta.url,
       opened: Boolean(runtime),
       unread: runtime?.unread ?? 0,
-      messages: cloneMessages(runtime?.messages ?? []),
-      lastNotificationAt: runtime?.lastNotificationAt ?? null
+      messages: cloneMessages(messages),
+      lastNotificationAt: runtime?.lastNotificationAt ?? messages[0]?.receivedAt ?? null
     }
   })
 }
@@ -124,12 +131,13 @@ export async function openWebSession(
     }
   })
 
+  const cachedMessages = getWebHistory(id)
   const runtime: SessionRuntime = {
     window,
     allowClose: false,
     unread: 0,
-    messages: [],
-    lastNotificationAt: null,
+    messages: cachedMessages,
+    lastNotificationAt: cachedMessages[0]?.receivedAt ?? null,
     lastNotificationKey: '',
     lastNotificationTime: 0
   }
@@ -292,12 +300,14 @@ export async function logoutWebSession(id: WebServiceId): Promise<void> {
 
 export function clearWebSessionMessages(id: WebServiceId): void {
   if (!isWebService(id)) throw new Error('Неизвестный мессенджер')
+  clearWebHistory(id)
   const runtime = runtimes.get(id)
-  if (!runtime) return
-  runtime.unread = 0
-  runtime.messages = []
-  runtime.lastNotificationAt = null
-  runtime.lastNotificationKey = ''
+  if (runtime) {
+    runtime.unread = 0
+    runtime.messages = []
+    runtime.lastNotificationAt = null
+    runtime.lastNotificationKey = ''
+  }
   sendUpdate()
 }
 
@@ -362,7 +372,8 @@ export function registerWebSessionNotifications(): void {
     runtime.lastNotificationTime = now
     runtime.lastNotificationAt = message.receivedAt
     runtime.unread = Math.min(99, runtime.unread + 1)
-    runtime.messages = [message, ...runtime.messages].slice(0, 20)
+    runtime.messages = [message, ...runtime.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
+    pushWebMessage(id, message)
     sendUpdate()
   })
 }
