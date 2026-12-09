@@ -271,30 +271,41 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
     : process.execPath
 
   const backupDir = join(stageDir, 'backup')
-  const scriptPath = join(stageDir, 'apply-update.cmd')
+  const scriptPath = join(tmpdir(), `pulse-apply-${Date.now()}.ps1`)
+  const psEscape = (value: string): string => value.replace(/'/g, "''")
   const script = [
-    '@echo off',
-    'setlocal',
-    'timeout /t 2 /nobreak >nul',
-    `robocopy "${installRoot}" "${backupDir}" /E /IS /IT /R:2 /W:1 >nul`,
-    `robocopy "${sourceDir}" "${installRoot}" /E /IS /IT /R:5 /W:1 >nul`,
-    `start "" "${relaunchTarget}"`,
-    'timeout /t 5 /nobreak >nul',
-    'tasklist /FI "IMAGENAME eq Pulse Overlay.exe" 2>nul | find /I "Pulse Overlay.exe" >nul',
-    'if errorlevel 1 (',
-    `  robocopy "${backupDir}" "${installRoot}" /E /IS /IT /R:3 /W:1 >nul`,
-    `  start "" "${relaunchTarget}"`,
-    '  timeout /t 2 /nobreak >nul',
-    ')',
-    `rmdir /s /q "${stageDir}" >nul 2>&1`
+    '$ErrorActionPreference = "SilentlyContinue"',
+    'Start-Sleep -Seconds 2',
+    `$installRoot = '${psEscape(installRoot)}'`,
+    `$backupDir = '${psEscape(backupDir)}'`,
+    `$sourceDir = '${psEscape(sourceDir)}'`,
+    `$relaunchTarget = '${psEscape(relaunchTarget)}'`,
+    `$stageDir = '${psEscape(stageDir)}'`,
+    '& robocopy $installRoot $backupDir /E /IS /IT /R:2 /W:1 | Out-Null',
+    '& robocopy $sourceDir $installRoot /E /IS /IT /R:5 /W:1 | Out-Null',
+    'Start-Process -FilePath $relaunchTarget',
+    'Start-Sleep -Seconds 5',
+    '$running = Get-Process -Name "Pulse Overlay" -ErrorAction SilentlyContinue',
+    'if (-not $running) {',
+    '  & robocopy $backupDir $installRoot /E /IS /IT /R:3 /W:1 | Out-Null',
+    '  Start-Process -FilePath $relaunchTarget',
+    '  Start-Sleep -Seconds 2',
+    '}',
+    'Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue',
+    'Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue',
+    'exit 0'
   ].join('\r\n')
   await writeFile(scriptPath, script, 'utf8')
 
-  const child = spawn('cmd.exe', ['/d', '/c', scriptPath], {
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true
-  })
+  const child = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+    {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true
+    }
+  )
   child.unref()
 
   setImmediate(() => {
