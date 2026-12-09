@@ -29,6 +29,7 @@ import {
   SECTION_LABELS,
   WINDOW_HEIGHT
 } from '../../shared/defaults'
+import { DndModal } from './components/DndModal'
 import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
 import { MessengerWidget } from './components/MessengerWidget'
@@ -65,6 +66,7 @@ export default function App(): JSX.Element {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [horoscopeOpen, setHoroscopeOpen] = useState(false)
+  const [dndMenuOpen, setDndMenuOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
@@ -562,9 +564,8 @@ export default function App(): JSX.Element {
           onToggleAlwaysOnTop={() => void toggleAlwaysOnTop()}
           onOpenSettings={openSettings}
           dndStatus={dndStatus}
-          onToggleDndManual={(enabled) => void toggleDndManual(enabled)}
-          onStartDndTimer={(preset) => void startDndTimer(preset)}
-          onClearDndTimer={() => void clearDndTimer()}
+          dndMenuOpen={dndMenuOpen}
+          onToggleDndMenu={() => setDndMenuOpen((prev) => !prev)}
         />
         {updateInfo?.available && !updateDismissed ? (
           <div className="border-b border-cyan-300/20 bg-cyan-400/10 px-3.5 py-1.5 text-[10px] text-cyan-100">
@@ -801,6 +802,17 @@ export default function App(): JSX.Element {
         </span>
         <span className="font-mono tracking-wide text-slate-400">{formatHotkey(HOTKEY)}</span>
       </footer>
+
+      {dndMenuOpen ? (
+        <DndModal
+          dndStatus={dndStatus}
+          onToggleManual={(enabled) => void toggleDndManual(enabled)}
+          onStartTimer={(preset) => void startDndTimer(preset)}
+          onClearTimer={() => void clearDndTimer()}
+          onOpenSettings={openSettings}
+          onClose={() => setDndMenuOpen(false)}
+        />
+      ) : null}
 
       {settingsOpen ? (
         <SettingsModal

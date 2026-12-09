@@ -90,6 +90,7 @@ function configureSession(id: WebServiceId): Electron.Session {
 
 function showRuntimeWindow(runtime: SessionRuntime): void {
   if (runtime.window.isDestroyed()) return
+  runtime.window.setSkipTaskbar(false)
   runtime.window.show()
   runtime.window.focus()
 }
@@ -99,14 +100,16 @@ export async function openWebSession(
   options: { background?: boolean } = {}
 ): Promise<void> {
   if (!isWebService(id)) throw new Error('Неизвестный мессенджер')
+  const background = options.background === true
   const existing = runtimes.get(id)
   if (existing) {
-    showRuntimeWindow(existing)
+    if (!background) {
+      showRuntimeWindow(existing)
+    }
     return
   }
 
   const meta = WEB_SERVICE_META[id]
-  const background = options.background === true
   configureSession(id)
 
   const window = new BrowserWindow({
@@ -115,8 +118,9 @@ export async function openWebSession(
     minWidth: 820,
     minHeight: 600,
     show: false,
+    skipTaskbar: background,
     title: `Pulse · ${meta.name}`,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#0b111e',
     autoHideMenuBar: true,
     ...(resourcePath('icon.png') ? { icon: resourcePath('icon.png') } : {}),
     webPreferences: {
@@ -144,6 +148,9 @@ export async function openWebSession(
   runtimes.set(id, runtime)
 
   window.webContents.setWindowOpenHandler(({ url }) => {
+    if (!window.isVisible()) {
+      return { action: 'deny' }
+    }
     if (url === '' || url === 'about:blank' || url.startsWith('https://')) {
       return {
         action: 'allow',
@@ -229,6 +236,7 @@ export async function openWebSession(
     // cluttering the taskbar; it can be reopened from the widget anytime.
     syncUnreadFromTitle()
     void flushSession(window.webContents.session)
+    window.setSkipTaskbar(true)
     window.hide()
   })
 
@@ -269,13 +277,19 @@ export async function openWebSession(
 
   void window.loadURL(meta.url).catch((error) => {
     console.warn(`[web:${id}] loadURL failed:`, error)
-    if (!window.isDestroyed()) window.show()
+    if (!background && !window.isDestroyed()) {
+      window.setSkipTaskbar(false)
+      window.show()
+    }
   })
 
   // Some login pages never fire ready-to-show; still give the user a window.
   if (!background) {
     setTimeout(() => {
-      if (!window.isDestroyed() && !window.isVisible()) window.show()
+      if (!window.isDestroyed() && !window.isVisible()) {
+        window.setSkipTaskbar(false)
+        window.show()
+      }
     }, 2500)
   }
 
