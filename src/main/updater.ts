@@ -271,37 +271,42 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
     : process.execPath
 
   const backupDir = join(stageDir, 'backup')
-  const scriptPath = join(tmpdir(), `pulse-apply-${Date.now()}.ps1`)
+  const logPath = join(tmpdir(), 'pulse-update.log')
   const psEscape = (value: string): string => value.replace(/'/g, "''")
   const script = [
     '$ErrorActionPreference = "SilentlyContinue"',
+    `$log = '${psEscape(logPath)}'`,
     `$parentPid = ${process.pid}`,
-    'Wait-Process -Id $parentPid -Timeout 10 -ErrorAction SilentlyContinue',
-    'Start-Sleep -Milliseconds 500',
     `$installRoot = '${psEscape(installRoot)}'`,
     `$backupDir = '${psEscape(backupDir)}'`,
     `$sourceDir = '${psEscape(sourceDir)}'`,
     `$relaunchTarget = '${psEscape(relaunchTarget)}'`,
     `$stageDir = '${psEscape(stageDir)}'`,
+    'Add-Content -Path $log -Value ("[" + (Get-Date -Format o) + "] Update started, waiting PID " + $parentPid)',
+    'Wait-Process -Id $parentPid -Timeout 10 -ErrorAction SilentlyContinue',
+    'Start-Sleep -Milliseconds 500',
+    'Get-Process -Name "Pulse Overlay" -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($installRoot, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue',
+    'Start-Sleep -Milliseconds 300',
     '& robocopy $installRoot $backupDir /E /IS /IT /R:2 /W:1 | Out-Null',
     '& robocopy $sourceDir $installRoot /E /IS /IT /R:5 /W:1 | Out-Null',
-    'Start-Process -FilePath $relaunchTarget',
+    'Add-Content -Path $log -Value ("[" + (Get-Date -Format o) + "] Robocopy done, launching " + $relaunchTarget)',
+    'Start-Process -FilePath $relaunchTarget -WorkingDirectory $installRoot',
     'Start-Sleep -Seconds 5',
     '$running = Get-Process -Name "Pulse Overlay" -ErrorAction SilentlyContinue',
     'if (-not $running) {',
+    '  Add-Content -Path $log -Value ("[" + (Get-Date -Format o) + "] Relaunch failed, rolling back")',
     '  & robocopy $backupDir $installRoot /E /IS /IT /R:3 /W:1 | Out-Null',
-    '  Start-Process -FilePath $relaunchTarget',
+    '  Start-Process -FilePath $relaunchTarget -WorkingDirectory $installRoot',
     '  Start-Sleep -Seconds 2',
     '}',
     'Remove-Item -LiteralPath $stageDir -Recurse -Force -ErrorAction SilentlyContinue',
-    'Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue',
     'exit 0'
   ].join('\r\n')
-  await writeFile(scriptPath, script, 'utf8')
+  const encoded = Buffer.from(script, 'utf16le').toString('base64')
 
   const child = spawn(
     'powershell.exe',
-    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
     {
       detached: true,
       stdio: 'ignore',
