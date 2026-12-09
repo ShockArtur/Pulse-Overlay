@@ -24,7 +24,6 @@ import type {
   NewsPriority,
   NotificationCapabilities,
   Settings,
-  TrafficCity,
   UpdateInfo,
   WeatherCity,
   WebServiceId,
@@ -145,10 +144,6 @@ export function SettingsModal({
   const [cityResults, setCityResults] = useState<WeatherCity[]>([])
   const [citySearching, setCitySearching] = useState(false)
   const [cityError, setCityError] = useState<string | null>(null)
-  const [trafficQuery, setTrafficQuery] = useState('')
-  const [trafficResults, setTrafficResults] = useState<TrafficCity[]>([])
-  const [trafficSearching, setTrafficSearching] = useState(false)
-  const [trafficError, setTrafficError] = useState<string | null>(null)
   const [newGroupName, setNewGroupName] = useState('')
   const [autoLaunch, setAutoLaunch] = useState(false)
   const [autoLaunchBusy, setAutoLaunchBusy] = useState(false)
@@ -247,40 +242,6 @@ export function SettingsModal({
       window.clearTimeout(timer)
     }
   }, [cityQuery])
-
-  useEffect(() => {
-    const query = trafficQuery.trim()
-    if (query.length < 2) {
-      setTrafficResults([])
-      setTrafficSearching(false)
-      setTrafficError(null)
-      return
-    }
-
-    let alive = true
-    setTrafficSearching(true)
-    setTrafficError(null)
-    const timer = window.setTimeout(() => {
-      window.widgetApi.traffic
-        .searchCities(query)
-        .then((results) => {
-          if (!alive) return
-          setTrafficResults(results)
-          setTrafficSearching(false)
-        })
-        .catch((searchError: unknown) => {
-          if (!alive) return
-          setTrafficResults([])
-          setTrafficSearching(false)
-          setTrafficError(formatIpcError(searchError, 'Не удалось найти населённый пункт'))
-        })
-    }, 300)
-
-    return () => {
-      alive = false
-      window.clearTimeout(timer)
-    }
-  }, [trafficQuery])
 
   const selectedCapability =
     draft.messengerSource === 'system'
@@ -1176,9 +1137,9 @@ export function SettingsModal({
           <section>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
-                Погода
+                Город (Погода и Пробки)
               </h3>
-              <span className="text-[8px] text-cyan-300/60">Open-Meteo</span>
+              <span className="text-[8px] text-cyan-300/60">Open-Meteo · Пробки</span>
             </div>
             <div className="rounded-xl border border-white/[0.07] bg-white/[0.018] p-2.5">
               <div className="flex items-start gap-2">
@@ -1187,10 +1148,13 @@ export function SettingsModal({
                   <p className="truncate text-[10.5px] font-medium text-slate-200">
                     {weatherLocation.name}
                   </p>
-                  <p className="truncate text-[8.5px] text-slate-600">
+                  <p className="truncate text-[8.5px] text-slate-500">
                     {[weatherLocation.admin1, weatherLocation.country]
                       .filter(Boolean)
                       .join(', ') || 'Текущий город'}
+                    {trafficLocation.name && trafficLocation.name !== weatherLocation.name
+                      ? ` · Пробки: ${trafficLocation.name}`
+                      : ''}
                   </p>
                 </div>
               </div>
@@ -1204,7 +1168,7 @@ export function SettingsModal({
                   type="search"
                   value={cityQuery}
                   onChange={(event) => setCityQuery(event.target.value)}
-                  placeholder="Найти город…"
+                  placeholder="Найти город или населённый пункт…"
                   className="w-full rounded-lg border border-white/10 bg-black/25 py-1.5 pl-7 pr-8 text-[10px] text-slate-300 outline-none transition placeholder:text-slate-700 focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
                 />
                 {citySearching ? (
@@ -1223,19 +1187,37 @@ export function SettingsModal({
                         key={city.id}
                         type="button"
                         onClick={() => {
-                          setDraft({
-                            ...draft,
-                            weatherLocation: {
-                              name: city.name,
-                              latitude: city.latitude,
-                              longitude: city.longitude,
-                              ...(city.country ? { country: city.country } : {}),
-                              ...(city.admin1 ? { admin1: city.admin1 } : {}),
-                              ...(city.timezone ? { timezone: city.timezone } : {})
-                            }
-                          })
+                          const nextWeather = {
+                            name: city.name,
+                            latitude: city.latitude,
+                            longitude: city.longitude,
+                            ...(city.country ? { country: city.country } : {}),
+                            ...(city.admin1 ? { admin1: city.admin1 } : {}),
+                            ...(city.timezone ? { timezone: city.timezone } : {})
+                          }
+                          setDraft((prev) => ({
+                            ...prev,
+                            weatherLocation: nextWeather
+                          }))
                           setCityQuery('')
                           setCityResults([])
+                          void window.widgetApi.traffic
+                            .searchCities(city.name)
+                            .then((matches) => {
+                              if (matches.length === 0) return
+                              const best = matches[0]
+                              setDraft((prev) => ({
+                                ...prev,
+                                trafficLocation: {
+                                  name: best.name,
+                                  regionId: best.id,
+                                  ...(best.subtitle ? { subtitle: best.subtitle } : {}),
+                                  ...(best.latitude !== undefined ? { latitude: best.latitude } : {}),
+                                  ...(best.longitude !== undefined ? { longitude: best.longitude } : {})
+                                }
+                              }))
+                            })
+                            .catch(() => undefined)
                         }}
                         className="flex w-full items-center justify-between gap-2 border-b border-white/[0.04] px-2.5 py-1.5 text-left transition last:border-0 hover:bg-white/[0.055]"
                       >
@@ -1263,100 +1245,7 @@ export function SettingsModal({
               ) : null}
             </div>
             <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
-              Поиск идёт через Open-Meteo Geocoding. Выбранный город применится после сохранения.
-            </p>
-          </section>
-
-          <section>
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-500">
-                Загруженность дорог (Пробки)
-              </h3>
-              <span className="text-[8px] text-cyan-300/60">по населённому пункту</span>
-            </div>
-            <div className="rounded-xl border border-white/[0.07] bg-white/[0.018] p-2.5">
-              <div className="flex items-start gap-2">
-                <MapPin size={13} className="mt-0.5 shrink-0 text-amber-300/80" />
-                <div className="min-w-0">
-                  <p className="truncate text-[10.5px] font-medium text-slate-200">
-                    {trafficLocation.name}
-                  </p>
-                  <p className="truncate text-[8.5px] text-slate-600">
-                    {trafficLocation.subtitle ?? `Регион #${trafficLocation.regionId}`}
-                  </p>
-                </div>
-              </div>
-
-              <div className="relative mt-2">
-                <Search
-                  size={12}
-                  className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-600"
-                />
-                <input
-                  type="search"
-                  value={trafficQuery}
-                  onChange={(event) => setTrafficQuery(event.target.value)}
-                  placeholder="Найти город или населённый пункт…"
-                  className="w-full rounded-lg border border-white/10 bg-black/25 py-1.5 pl-7 pr-8 text-[10px] text-slate-300 outline-none transition placeholder:text-slate-700 focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
-                />
-                {trafficSearching ? (
-                  <Loader2
-                    size={12}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-cyan-300/60"
-                  />
-                ) : null}
-              </div>
-
-              {trafficQuery.trim().length >= 2 ? (
-                <div className="mt-1 max-h-32 overflow-y-auto rounded-lg border border-white/[0.08] bg-[#0b111e]">
-                  {trafficResults.length > 0 ? (
-                    trafficResults.map((city) => (
-                      <button
-                        key={city.id}
-                        type="button"
-                        onClick={() => {
-                          setDraft({
-                            ...draft,
-                            trafficLocation: {
-                              name: city.name,
-                              regionId: city.id,
-                              ...(city.subtitle ? { subtitle: city.subtitle } : {}),
-                              ...(city.latitude !== undefined ? { latitude: city.latitude } : {}),
-                              ...(city.longitude !== undefined ? { longitude: city.longitude } : {})
-                            }
-                          })
-                          setTrafficQuery('')
-                          setTrafficResults([])
-                        }}
-                        className="flex w-full items-center justify-between gap-2 border-b border-white/[0.04] px-2.5 py-1.5 text-left transition last:border-0 hover:bg-white/[0.055]"
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-[10px] text-slate-300">
-                            {city.name}
-                          </span>
-                          {city.subtitle ? (
-                            <span className="block truncate text-[8px] text-slate-600">
-                              {city.subtitle}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className="shrink-0 font-mono text-[8px] text-slate-700">
-                          #{city.id}
-                        </span>
-                      </button>
-                    ))
-                  ) : !trafficSearching && !trafficError ? (
-                    <p className="px-2.5 py-2 text-[9px] text-slate-600">Ничего не найдено</p>
-                  ) : null}
-                </div>
-              ) : null}
-
-              {trafficError ? (
-                <p className="mt-1.5 text-[8.5px] leading-snug text-rose-300/80">{trafficError}</p>
-              ) : null}
-            </div>
-            <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
-              Выставляется вручную. Для крупных городов показывается балл пробок, для малых — ссылка на карту.
+              Выбранный город используется сразу для прогноза погоды и загруженности дорог.
             </p>
           </section>
 
