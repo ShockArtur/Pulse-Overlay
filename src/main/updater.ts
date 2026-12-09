@@ -1,9 +1,11 @@
 import { app } from 'electron'
 import { execFile, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { createWriteStream, existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import type { UpdateInfo } from '../shared/types'
 
@@ -138,7 +140,13 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
   await mkdir(extractDir, { recursive: true })
 
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 120_000)
+  const INACTIVITY_MS = 60_000
+  let inactivityTimer = setTimeout(() => controller.abort(), INACTIVITY_MS)
+  const resetInactivity = (): void => {
+    clearTimeout(inactivityTimer)
+    inactivityTimer = setTimeout(() => controller.abort(), INACTIVITY_MS)
+  }
+
   try {
     const response = await fetch(downloadUrl, {
       signal: controller.signal,
@@ -146,10 +154,27 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
       headers: { 'user-agent': `PulseOverlay/${app.getVersion()}` }
     })
     if (!response.ok) throw new Error(`Ошибка загрузки обновления: HTTP ${response.status}`)
-    const buffer = Buffer.from(await response.arrayBuffer())
-    await writeFile(zipPath, buffer)
+    if (!response.body) throw new Error('Сервер не вернул файл обновления')
+
+    resetInactivity()
+    const watchdog = new Transform({
+      transform(chunk, _encoding, callback) {
+        resetInactivity()
+        callback(null, chunk)
+      }
+    })
+    await pipeline(
+      Readable.fromWeb(response.body as unknown as import('node:stream/web').ReadableStream),
+      watchdog,
+      createWriteStream(zipPath)
+    )
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('Превышено время ожидания загрузки с GitHub (нет данных 60 сек)')
+    }
+    throw error
   } finally {
-    clearTimeout(timeout)
+    clearTimeout(inactivityTimer)
   }
 
   await execFileAsync(

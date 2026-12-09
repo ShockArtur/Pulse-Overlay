@@ -678,7 +678,22 @@ export function SettingsModal({
               )}
             </div>
             {updateError ? (
-              <p className="mt-1.5 text-[9px] text-amber-200/85">{updateError}</p>
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[9px] text-amber-200/85">
+                <span className="truncate" title={updateError}>
+                  {updateError}
+                </span>
+                {updateResult ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void window.widgetApi.app.openExternal(updateResult.releaseUrl)
+                    }}
+                    className="shrink-0 underline decoration-amber-200/40 underline-offset-2 hover:text-amber-100"
+                  >
+                    Открыть релиз
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </section>
           </>
