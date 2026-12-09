@@ -37,8 +37,15 @@ jobs:
       - name: Create portable zip
         shell: pwsh
         run: |
-          $items = Get-ChildItem "dist\win-unpacked" -Exclude "pulse-profile" | Select-Object -ExpandProperty FullName
-          Compress-Archive -Path $items -DestinationPath "dist\Pulse-Overlay-portable.zip" -CompressionLevel Optimal
+          $stage = "dist\portable-stage"
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path "$stage\app" -Force | Out-Null
+          Copy-Item "dist\win-unpacked\*" "$stage\app\" -Recurse -Force -Exclude "pulse-profile"
+          Copy-Item "launchers\Pulse Overlay Launcher.exe" "$stage\" -Force
+          Copy-Item "launchers\Pulse Overlay.cmd" "$stage\" -Force
+          Copy-Item "launchers\README.txt" "$stage\" -Force
+          Compress-Archive -Path "$stage\*" -DestinationPath "dist\Pulse-Overlay-portable.zip" -CompressionLevel Optimal
+          Remove-Item $stage -Recurse -Force
 
       - name: Upload assets to GitHub Release
         uses: softprops/action-gh-release@v2

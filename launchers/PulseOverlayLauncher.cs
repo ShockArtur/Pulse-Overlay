@@ -9,13 +9,16 @@ internal static class PulseOverlayLauncher
     private static void Main()
     {
         string folder = AppDomain.CurrentDomain.BaseDirectory;
-        string executable = Path.Combine(folder, "Pulse Overlay.exe");
-        string commandFile = Path.Combine(folder, "Pulse Overlay.cmd");
+        string directExe = Path.Combine(folder, "Pulse Overlay.exe");
+        string nestedExe = Path.Combine(folder, "app", "Pulse Overlay.exe");
+        string executable = File.Exists(directExe) ? directExe : nestedExe;
+        string appDir = Path.GetDirectoryName(executable) ?? folder;
+        string commandFile = Path.Combine(appDir, "Pulse Overlay.cmd");
 
         if (!File.Exists(executable))
         {
             MessageBox.Show(
-                "Не найден Pulse Overlay.exe рядом с лаунчером.\n\n" +
+                "Не найден Pulse Overlay.exe (ни рядом с лаунчером, ни в папке app\\).\n\n" +
                 "Запускайте Pulse Overlay Launcher.exe из папки приложения.",
                 "Pulse Overlay",
                 MessageBoxButtons.OK,
@@ -41,7 +44,7 @@ internal static class PulseOverlayLauncher
                 {
                     FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
                     Arguments = "/d /c \"\"" + commandFile + "\"\"",
-                    WorkingDirectory = folder,
+                    WorkingDirectory = appDir,
                     UseShellExecute = false,
                     CreateNoWindow = true,
                     WindowStyle = ProcessWindowStyle.Hidden,
@@ -66,7 +69,7 @@ internal static class PulseOverlayLauncher
             {
                 FileName = executable,
                 Arguments = "--no-sandbox --disable-gpu",
-                WorkingDirectory = folder,
+                WorkingDirectory = appDir,
                 UseShellExecute = true
             };
             Process.Start(startInfo);
