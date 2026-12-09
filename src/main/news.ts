@@ -1,5 +1,11 @@
 import Parser from 'rss-parser'
-import type { NewsFeedError, NewsFetchResult, NewsItem, NewsPriority } from '../shared/types'
+import type {
+  NewsDiscoverResult,
+  NewsFeedError,
+  NewsFetchResult,
+  NewsItem,
+  NewsPriority
+} from '../shared/types'
 
 const parser = new Parser()
 const FETCH_TIMEOUT_MS = 15_000
@@ -191,4 +197,129 @@ export async function fetchNews(
     errors,
     fetchedAt: new Date().toISOString()
   }
+}
+
+async function fetchTextWithTimeout(url: string, accept: string): Promise<{ ok: boolean; body: string; finalUrl: string }> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 10_000)
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: {
+        accept,
+        'user-agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+      }
+    })
+    if (!response.ok) return { ok: false, body: '', finalUrl: response.url || url }
+    const contentLength = Number(response.headers.get('content-length') ?? 0)
+    if (contentLength > MAX_BODY_BYTES) return { ok: false, body: '', finalUrl: response.url || url }
+    const body = await response.text()
+    if (body.length > MAX_BODY_BYTES) return { ok: false, body: '', finalUrl: response.url || url }
+    return { ok: true, body, finalUrl: response.url || url }
+  } catch {
+    return { ok: false, body: '', finalUrl: url }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+function looksLikeFeedXml(body: string): boolean {
+  const head = body.slice(0, 2000).toLowerCase()
+  return head.includes('<rss') || head.includes('<feed') || head.includes('<rdf:rdf')
+}
+
+function extractAlternateFeedUrls(html: string, baseUrl: string): string[] {
+  const urls: string[] = []
+  const linkRe = /<link\b[^>]*>/gi
+  let match: RegExpExecArray | null
+  while ((match = linkRe.exec(html)) !== null) {
+    const tag = match[0]
+    if (!/rel=["'][^"']*alternate[^"']*["']/i.test(tag)) continue
+    if (!/type=["']application\/(rss|atom)\+xml["']/i.test(tag)) continue
+    const hrefMatch = tag.match(/href=["']([^"']+)["']/i)
+    if (!hrefMatch) continue
+    try {
+      const resolved = new URL(decodeHtmlEntities(hrefMatch[1]), baseUrl).toString()
+      if ((resolved.startsWith('https://') || resolved.startsWith('http://')) && !urls.includes(resolved)) {
+        urls.push(resolved)
+      }
+    } catch {
+      // Ignore malformed href.
+    }
+  }
+  return urls
+}
+
+export async function discoverNewsFeed(rawInput: string): Promise<NewsDiscoverResult> {
+  const trimmed = rawInput.trim()
+  if (!trimmed) throw new Error('Введите адрес сайта, RSS или @канал')
+
+  if (trimmed.startsWith('@') && /^@[A-Za-z0-9_]{4,}$/.test(trimmed)) {
+    const slug = trimmed.slice(1)
+    return { url: `https://t.me/${slug}`, title: `@${slug}` }
+  }
+
+  const normalizedUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  let parsedUrl: URL
+  try {
+    parsedUrl = new URL(normalizedUrl)
+  } catch {
+    throw new Error('Некорректный адрес сайта или канала')
+  }
+  if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+    throw new Error('Поддерживаются только http:// и https://')
+  }
+
+  const tgSlug = parseTelegramChannel(parsedUrl.toString())
+  if (tgSlug) {
+    return { url: `https://t.me/${tgSlug}`, title: `@${tgSlug}` }
+  }
+
+  const page = await fetchTextWithTimeout(
+    parsedUrl.toString(),
+    'application/rss+xml, application/atom+xml, text/html, application/xhtml+xml;q=0.9, */*;q=0.5'
+  )
+
+  if (page.ok && looksLikeFeedXml(page.body)) {
+    try {
+      const feed = await parser.parseString(page.body)
+      return {
+        url: page.finalUrl,
+        title: compact(feed.title, 80) || parsedUrl.hostname.replace(/^www\./, '')
+      }
+    } catch {
+      // Not valid XML, fall through.
+    }
+  }
+
+  const candidates = page.ok ? extractAlternateFeedUrls(page.body, page.finalUrl) : []
+  const origin = parsedUrl.origin
+  const commonPaths = ['/rss', '/rss.xml', '/feed', '/atom.xml', '/news/rss', '/rss/news.xml']
+  for (const path of commonPaths) {
+    const candidate = `${origin}${path}`
+    if (!candidates.includes(candidate)) candidates.push(candidate)
+  }
+
+  for (const candidate of candidates.slice(0, 8)) {
+    const res = await fetchTextWithTimeout(
+      candidate,
+      'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.5'
+    )
+    if (!res.ok || !looksLikeFeedXml(res.body)) continue
+    try {
+      const feed = await parser.parseString(res.body)
+      if (feed.items.length > 0 || feed.title) {
+        return {
+          url: res.finalUrl,
+          title: compact(feed.title, 80) || parsedUrl.hostname.replace(/^www\./, '')
+        }
+      }
+    } catch {
+      // Try next candidate.
+    }
+  }
+
+  throw new Error('На этом сайте не найдена RSS/Atom-лента')
 }

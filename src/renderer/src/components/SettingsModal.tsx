@@ -145,6 +145,37 @@ export function SettingsModal({
   const [citySearching, setCitySearching] = useState(false)
   const [cityError, setCityError] = useState<string | null>(null)
   const [newGroupName, setNewGroupName] = useState('')
+  const [feedDiscoverInput, setFeedDiscoverInput] = useState('')
+  const [feedDiscovering, setFeedDiscovering] = useState(false)
+  const [feedDiscoverMessage, setFeedDiscoverMessage] = useState<{
+    type: 'ok' | 'error'
+    text: string
+  } | null>(null)
+
+  const runDiscoverFeed = (): void => {
+    if (feedDiscovering || !feedDiscoverInput.trim()) return
+    setFeedDiscovering(true)
+    setFeedDiscoverMessage(null)
+    void window.widgetApi.news
+      .discover(feedDiscoverInput)
+      .then((res) => {
+        const existing = parseFeeds(feedsText).feeds
+        if (existing.includes(res.url)) {
+          setFeedDiscoverMessage({ type: 'ok', text: `Уже в списке: ${res.title}` })
+        } else {
+          setFeedsText((prev) => (prev.trim() ? `${prev.trim()}\n${res.url}` : res.url))
+          setFeedDiscoverInput('')
+          setFeedDiscoverMessage({ type: 'ok', text: `Добавлено: ${res.title}` })
+        }
+      })
+      .catch((err: unknown) => {
+        setFeedDiscoverMessage({
+          type: 'error',
+          text: formatIpcError(err, 'Не удалось найти ленту')
+        })
+      })
+      .finally(() => setFeedDiscovering(false))
+  }
   const [autoLaunch, setAutoLaunch] = useState(false)
   const [autoLaunchBusy, setAutoLaunchBusy] = useState(false)
   const [appVersion, setAppVersion] = useState<string | null>(null)
@@ -1318,6 +1349,48 @@ export function SettingsModal({
               placeholder="https://t.me/if_market_news"
               className="w-full resize-none rounded-xl border border-white/10 bg-black/25 px-3 py-2 font-mono text-[9.5px] leading-relaxed text-slate-300 outline-none transition placeholder:text-slate-700 focus:border-cyan-300/30 focus:ring-2 focus:ring-cyan-300/10"
             />
+            <div className="mt-2 flex items-center gap-1.5">
+              <input
+                type="text"
+                value={feedDiscoverInput}
+                onChange={(event) => {
+                  setFeedDiscoverInput(event.target.value)
+                  if (feedDiscoverMessage) setFeedDiscoverMessage(null)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    runDiscoverFeed()
+                  }
+                }}
+                placeholder="Вставьте сайт, @канал или RSS — найдём автоматически…"
+                className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/25 px-2.5 py-1.5 text-[10px] text-slate-200 outline-none placeholder:text-slate-600 focus:border-cyan-300/30"
+              />
+              <button
+                type="button"
+                disabled={feedDiscovering || !feedDiscoverInput.trim()}
+                onClick={runDiscoverFeed}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1.5 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/20 disabled:opacity-40"
+              >
+                {feedDiscovering ? (
+                  <Loader2 size={11} className="animate-spin" />
+                ) : (
+                  <Search size={11} />
+                )}
+                {feedDiscovering ? 'Поиск…' : 'Найти'}
+              </button>
+            </div>
+            {feedDiscoverMessage ? (
+              <p
+                className={`mt-1 text-[9px] ${
+                  feedDiscoverMessage.type === 'error'
+                    ? 'text-rose-300/85'
+                    : 'text-emerald-300/85'
+                }`}
+              >
+                {feedDiscoverMessage.text}
+              </p>
+            ) : null}
             <p className="mt-1.5 text-[9px] leading-snug text-slate-400">
               По одному URL на строку (без ограничения количества): поддерживаются RSS/Atom и публичные каналы{' '}
               <span className="text-slate-300">https://t.me/...</span>.

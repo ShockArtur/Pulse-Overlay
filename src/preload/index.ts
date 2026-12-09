@@ -14,7 +14,8 @@ const api: WidgetApi = {
     }
   },
   news: {
-    fetch: (feeds, limit, priorities) => ipcRenderer.invoke('news:fetch', feeds, limit, priorities)
+    fetch: (feeds, limit, priorities) => ipcRenderer.invoke('news:fetch', feeds, limit, priorities),
+    discover: (input) => ipcRenderer.invoke('news:discover', input)
   },
   horoscope: {
     fetch: (sign) => ipcRenderer.invoke('horoscope:fetch', sign)

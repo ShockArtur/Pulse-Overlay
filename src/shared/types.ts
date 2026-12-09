@@ -253,6 +253,11 @@ export interface NewsFeedError {
   message: string
 }
 
+export interface NewsDiscoverResult {
+  url: string
+  title: string
+}
+
 export interface NewsFetchResult {
   items: NewsItem[]
   totalCount: number
@@ -335,6 +340,7 @@ export interface WidgetApi {
       limit?: number,
       priorities?: Record<string, NewsPriority>
     ) => Promise<NewsFetchResult>
+    discover: (input: string) => Promise<NewsDiscoverResult>
   }
   horoscope: {
     fetch: (sign: ZodiacSign) => Promise<HoroscopeResult>

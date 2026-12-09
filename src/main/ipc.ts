@@ -8,7 +8,7 @@ import { HOTKEY } from '../shared/defaults'
 import { fetchHoroscope } from './horoscope'
 import { computeTimerUntil, getDndStatus, syncDndWatchers } from './dnd'
 import { getNotificationCapabilities } from './integrations'
-import { fetchNews } from './news'
+import { discoverNewsFeed, fetchNews } from './news'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
 import { fetchTraffic, parseTrafficLocation, searchTrafficCities } from './traffic'
@@ -151,6 +151,13 @@ export function registerIpcHandlers(store: SettingsStore): void {
         ? (rawPriorities as Record<string, import('../shared/types').NewsPriority>)
         : (current.newsFeedPriorities ?? {})
     return fetchNews(feeds, limit, priorities)
+  })
+
+  handle('news:discover', async (_event, rawInput) => {
+    if (typeof rawInput !== 'string' || rawInput.trim().length < 2 || rawInput.length > 500) {
+      throw new Error('Введите адрес сайта, RSS или @канал')
+    }
+    return discoverNewsFeed(rawInput)
   })
 
   handle('horoscope:fetch', async (_event, rawSign) => {

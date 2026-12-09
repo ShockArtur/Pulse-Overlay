@@ -98,6 +98,7 @@ export function OnboardingModal({
     settings.rssFeeds.length > 0 ? [...settings.rssFeeds] : [...DEFAULT_RSS_FEEDS]
   )
   const [customFeedUrl, setCustomFeedUrl] = useState('')
+  const [discoveringFeed, setDiscoveringFeed] = useState(false)
   const [feedError, setFeedError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -175,24 +176,22 @@ export function OnboardingModal({
     )
   }
 
-  const addCustomFeed = (): void => {
+  const addCustomFeed = async (): Promise<void> => {
     const trimmed = customFeedUrl.trim()
-    if (!trimmed) return
-    try {
-      const parsed = new URL(trimmed)
-      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-        setFeedError('Укажите ссылку с http:// или https://')
-        return
-      }
-    } catch {
-      setFeedError('Некорректный URL ленты или Telegram-канала')
-      return
-    }
+    if (!trimmed || discoveringFeed) return
+    setDiscoveringFeed(true)
     setFeedError(null)
-    if (!selectedFeeds.includes(trimmed)) {
-      setSelectedFeeds((prev) => [...prev, trimmed])
+    try {
+      const discovered = await window.widgetApi.news.discover(trimmed)
+      setSelectedFeeds((prev) =>
+        prev.includes(discovered.url) ? prev : [...prev, discovered.url]
+      )
+      setCustomFeedUrl('')
+    } catch (err) {
+      setFeedError(formatIpcError(err, 'Не удалось найти RSS-ленту или канал'))
+    } finally {
+      setDiscoveringFeed(false)
     }
-    setCustomFeedUrl('')
   }
 
   const skip = async (): Promise<void> => {
@@ -473,29 +472,34 @@ export function OnboardingModal({
 
               <div>
                 <p className="mb-1 text-[9.5px] text-slate-400">
-                  Или добавьте свой RSS / Telegram-канал:
+                  Или введите сайт, @канал или RSS-ссылку:
                 </p>
                 <div className="flex items-center gap-1.5">
                   <input
-                    type="url"
+                    type="text"
                     value={customFeedUrl}
                     onChange={(event) => setCustomFeedUrl(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault()
-                        addCustomFeed()
+                        void addCustomFeed()
                       }
                     }}
-                    placeholder="https://t.me/channel или RSS URL"
+                    placeholder="habr.com, @channel или RSS URL"
                     className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/25 px-2.5 py-1.5 text-[10px] text-slate-200 outline-none placeholder:text-slate-600 focus:border-cyan-300/30"
                   />
                   <button
                     type="button"
-                    onClick={addCustomFeed}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1.5 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/20"
+                    disabled={discoveringFeed || !customFeedUrl.trim()}
+                    onClick={() => void addCustomFeed()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1.5 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/20 disabled:opacity-40"
                   >
-                    <Plus size={11} />
-                    Добавить
+                    {discoveringFeed ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <Plus size={11} />
+                    )}
+                    {discoveringFeed ? 'Поиск…' : 'Найти'}
                   </button>
                 </div>
                 {feedError ? (
