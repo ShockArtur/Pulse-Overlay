@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import type { JSX, MouseEvent } from 'react'
 import { ExternalLink, Newspaper, TriangleAlert } from 'lucide-react'
 import { useNews } from '../hooks/useNews'
@@ -26,6 +27,43 @@ export function NewsWidget({ feeds, limit, refreshSec, onHide }: NewsWidgetProps
     limit,
     refreshSec
   )
+  const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set())
+  const seenIdsRef = useRef<Set<string> | null>(null)
+
+  useEffect(() => {
+    if (loading || items.length === 0) return
+    const currentIds = new Set(items.map((item) => item.id))
+    if (seenIdsRef.current === null) {
+      seenIdsRef.current = currentIds
+      return
+    }
+    const added: string[] = []
+    for (const id of currentIds) {
+      if (!seenIdsRef.current.has(id)) added.push(id)
+    }
+    seenIdsRef.current = currentIds
+    if (added.length === 0) return
+
+    setHighlightedIds((prev) => {
+      const next = new Set(prev)
+      for (const id of added) next.add(id)
+      return next
+    })
+    void window.widgetApi.window.previewOpacity(1)
+
+    const timer = window.setTimeout(() => {
+      setHighlightedIds((prev) => {
+        const next = new Set(prev)
+        for (const id of added) next.delete(id)
+        return next
+      })
+      void window.widgetApi.window.previewOpacity(null)
+    }, 1200)
+
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [items, loading])
 
   const openLink = (event: MouseEvent<HTMLAnchorElement>, url: string): void => {
     event.preventDefault()
@@ -80,12 +118,18 @@ export function NewsWidget({ feeds, limit, refreshSec, onHide }: NewsWidgetProps
         </div>
       ) : (
         <div className="mt-0.5 divide-y divide-white/[0.055]">
-          {items.map((item, index) => (
+          {items.map((item, index) => {
+            const isHighlighted = highlightedIds.has(item.id)
+            return (
             <a
               key={item.id}
               href={item.link}
               onClick={(event) => openLink(event, item.link)}
-              className="group flex items-start gap-2 py-1 outline-none"
+              className={`group flex items-start gap-2 rounded-lg border px-1.5 py-1 outline-none transition duration-200 ${
+                isHighlighted
+                  ? 'border-rose-300/45 bg-rose-400/20'
+                  : 'border-transparent'
+              }`}
               title={item.title}
             >
               <span className="mt-0.5 w-3.5 shrink-0 font-mono text-[10px] tabular-nums text-slate-500">
@@ -106,7 +150,8 @@ export function NewsWidget({ feeds, limit, refreshSec, onHide }: NewsWidgetProps
                 className="mt-0.5 shrink-0 text-slate-500 transition group-hover:text-cyan-300"
               />
             </a>
-          ))}
+            )
+          })}
         </div>
       )}
 

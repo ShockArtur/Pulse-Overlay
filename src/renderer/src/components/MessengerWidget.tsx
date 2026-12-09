@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, JSX } from 'react'
 import {
   AlertTriangle,
@@ -60,6 +60,8 @@ export function MessengerWidget({
 }: MessengerWidgetProps): JSX.Element {
   const { snapshot, retry, clear } = useMessengerFeed(source)
   const [active, setActive] = useState<MessengerId>('max')
+  const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set())
+  const seenIdsRef = useRef<Set<string> | null>(null)
   const [tabsCollapsed, setTabsCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(TAB_COLLAPSE_KEY) === '1'
@@ -85,6 +87,50 @@ export function MessengerWidget({
       // Ignore storage policy errors.
     }
   }, [tabsCollapsed])
+
+  useEffect(() => {
+    if (snapshot.connecting) return
+    const currentIds = new Set<string>()
+    for (const feed of snapshot.feeds) {
+      for (const message of feed.messages) {
+        currentIds.add(message.id)
+      }
+    }
+    if (seenIdsRef.current === null) {
+      seenIdsRef.current = currentIds
+      return
+    }
+    if (snapshot.activeSource === 'demo') {
+      seenIdsRef.current = currentIds
+      return
+    }
+    const added: string[] = []
+    for (const id of currentIds) {
+      if (!seenIdsRef.current.has(id)) added.push(id)
+    }
+    seenIdsRef.current = currentIds
+    if (added.length === 0) return
+
+    setHighlightedIds((prev) => {
+      const next = new Set(prev)
+      for (const id of added) next.add(id)
+      return next
+    })
+    void window.widgetApi.window.previewOpacity(1)
+
+    const timer = window.setTimeout(() => {
+      setHighlightedIds((prev) => {
+        const next = new Set(prev)
+        for (const id of added) next.delete(id)
+        return next
+      })
+      void window.widgetApi.window.previewOpacity(null)
+    }, 1200)
+
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [snapshot])
 
   if (!activeFeed) {
     return (
@@ -289,10 +335,16 @@ export function MessengerWidget({
             </button>
           </div>
         ) : (
-          activeFeed.messages.map((message) => (
+          activeFeed.messages.map((message) => {
+            const isHighlighted = highlightedIds.has(message.id)
+            return (
             <article
               key={message.id}
-              className="group flex gap-2.5 rounded-xl px-2 py-1 transition hover:bg-white/[0.035]"
+              className={`group flex gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
+                isHighlighted
+                  ? 'border-rose-300/45 bg-rose-400/20 text-rose-50'
+                  : 'border-transparent hover:bg-white/[0.035]'
+              }`}
             >
               <div
                 className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-semibold"
@@ -325,7 +377,8 @@ export function MessengerWidget({
                 />
               ) : null}
             </article>
-          ))
+            )
+          })
         )}
       </div>
 
