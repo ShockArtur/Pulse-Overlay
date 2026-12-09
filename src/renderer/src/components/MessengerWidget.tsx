@@ -16,6 +16,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { MESSENGER_META } from '../services/notificationService'
 import type { MessengerId } from '../services/notificationService'
+import { useDetachedCapacity } from '../hooks/useDetachedCapacity'
 import { useMessengerFeed } from '../hooks/useMessengerFeed'
 import type { MessengerSource, MessengerView, WebServiceId } from '../../../shared/types'
 import { formatRelative, formatTime } from '../utils/format'
@@ -194,10 +195,14 @@ export function MessengerWidget({
   const isWeb = snapshot.activeSource === 'web'
   const isSystem = snapshot.activeSource === 'system'
   const openedWebCount = snapshot.feeds.filter((feed) => feed.opened).length
+  const headerOffset = isFeed || tabsCollapsed ? 105 : 158
+  const tabMessageLimit = useDetachedCapacity(detached, headerOffset, 52, 3, 20)
+  const feedMessageLimit = useDetachedCapacity(detached, headerOffset, 52, 5, 30)
+  const tabMessages = activeFeed.messages.slice(0, tabMessageLimit)
   const unifiedMessages = visibleFeeds
     .flatMap((feed) => feed.messages)
     .sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
-    .slice(0, 5)
+    .slice(0, feedMessageLimit)
   const totalUnread = visibleFeeds.reduce((sum, feed) => sum + feed.unread, 0)
   const showSkeleton =
     snapshot.connecting &&
@@ -477,7 +482,7 @@ export function MessengerWidget({
             )
           })
         ) : (
-          activeFeed.messages.map((message) => {
+          tabMessages.map((message) => {
             const isHighlighted = highlightedIds.has(message.id)
             return (
             <article

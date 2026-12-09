@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { JSX, MouseEvent } from 'react'
 import { ExternalLink, Newspaper, Trash2, TriangleAlert } from 'lucide-react'
 import type { NewsPriority } from '../../../shared/types'
+import { useDetachedCapacity } from '../hooks/useDetachedCapacity'
 import { useNews } from '../hooks/useNews'
 import { formatRefreshInterval, formatRelative } from '../utils/format'
 import { SectionHeader } from './SectionHeader'
@@ -46,9 +47,18 @@ export function NewsWidget({
 }: NewsWidgetProps): JSX.Element {
   const selectedGroup = activeGroupId ? groups.find((group) => group.id === activeGroupId) ?? null : null
   const activeFeeds = selectedGroup && selectedGroup.feeds.length > 0 ? selectedGroup.feeds : feeds
+  const fetchLimit = detached ? Math.max(limit, 40) : limit
   const { items, totalCount, loading, refreshing, error, fetchedAt, cleared, refresh, clear, restore } =
-    useNews(activeFeeds, limit, refreshSec, priorities)
-  const extraCount = Math.max(0, totalCount - items.length)
+    useNews(activeFeeds, fetchLimit, refreshSec, priorities)
+  const visibleLimit = useDetachedCapacity(
+    detached,
+    groups.length > 0 ? 128 : 102,
+    42,
+    limit,
+    40
+  )
+  const visibleItems = items.slice(0, visibleLimit)
+  const extraCount = Math.max(0, totalCount - visibleItems.length)
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set())
   const seenIdsRef = useRef<Set<string> | null>(null)
 
@@ -207,7 +217,7 @@ export function NewsWidget({
         )
       ) : (
         <div className="mt-0.5 divide-y divide-white/[0.055]">
-          {items.map((item, index) => {
+          {visibleItems.map((item, index) => {
             const isHighlighted = highlightedIds.has(item.id)
             return (
             <a
@@ -244,7 +254,7 @@ export function NewsWidget({
         </div>
       )}
 
-      {items.length > 0 && extraCount > 0 ? (
+      {visibleItems.length > 0 && extraCount > 0 ? (
         <div className="mt-1 flex items-center justify-between border-t border-white/[0.055] px-1 pt-1.5 text-[9.5px] text-slate-400">
           <span>+{extraCount} новостей</span>
           <span className="text-slate-500">всего {totalCount}</span>

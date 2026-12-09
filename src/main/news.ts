@@ -152,7 +152,7 @@ export async function fetchNews(
   limit = 5,
   priorities: Record<string, NewsPriority> = {}
 ): Promise<NewsFetchResult> {
-  const safeLimit = Math.min(15, Math.max(1, Math.round(Number.isFinite(limit) ? limit : 5)))
+  const safeLimit = Math.min(50, Math.max(1, Math.round(Number.isFinite(limit) ? limit : 5)))
   const results = await Promise.allSettled(feedUrls.map((feed) => fetchFeed(feed)))
   const items: Array<NewsItem & { priority: number }> = []
   const errors: NewsFeedError[] = []

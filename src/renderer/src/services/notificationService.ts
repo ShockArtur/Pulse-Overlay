@@ -433,7 +433,7 @@ class NotificationService {
     const feeds = MESSENGER_META.map((meta) => {
       const feedMessages = sortNewestFirst(
         messages.filter((message) => message.messenger === meta.id)
-      ).slice(0, 3)
+      ).slice(0, 20)
       return {
         meta,
         opened: openedOverride?.[meta.id] ?? false,
