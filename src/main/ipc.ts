@@ -1,5 +1,7 @@
 import { app, ipcMain } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
+import { existsSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { CORNERS, WEB_SERVICES, ZODIAC_SIGNS } from '../shared/types'
 import type { Corner, WebServiceId, ZodiacSign } from '../shared/types'
 import { HOTKEY } from '../shared/defaults'
@@ -29,6 +31,21 @@ import {
   openWebSession,
   registerWebSessionNotifications
 } from './webSessions'
+
+function resolveLoginLaunchTarget(): { path: string; args: string[] } {
+  const exeDir = dirname(process.execPath)
+  const parentLauncher =
+    basename(exeDir).toLowerCase() === 'app'
+      ? join(dirname(exeDir), 'Pulse Overlay Launcher.exe')
+      : join(exeDir, 'Pulse Overlay Launcher.exe')
+  if (app.isPackaged && existsSync(parentLauncher)) {
+    return { path: parentLauncher, args: [] }
+  }
+  return {
+    path: process.execPath,
+    args: ['--no-sandbox', '--disable-gpu']
+  }
+}
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
   const url = event.senderFrame?.url ?? ''
@@ -179,6 +196,24 @@ export function registerIpcHandlers(store: SettingsStore): void {
     hotkey: HOTKEY,
     userDataPath: app.getPath('userData')
   }))
+
+  handle('app:get-auto-launch', () => {
+    if (process.platform !== 'win32' && process.platform !== 'darwin') return false
+    const target = resolveLoginLaunchTarget()
+    return app.getLoginItemSettings({ path: target.path, args: target.args }).openAtLogin
+  })
+
+  handle('app:set-auto-launch', (_event, rawEnabled) => {
+    if (typeof rawEnabled !== 'boolean') throw new Error('Некорректное значение автозапуска')
+    if (process.platform !== 'win32' && process.platform !== 'darwin') return false
+    const target = resolveLoginLaunchTarget()
+    app.setLoginItemSettings({
+      openAtLogin: rawEnabled,
+      path: target.path,
+      args: target.args
+    })
+    return app.getLoginItemSettings({ path: target.path, args: target.args }).openAtLogin
+  })
 
   handle('app:check-updates', () => checkForUpdates())
 

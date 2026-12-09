@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties, JSX } from 'react'
-import { Check, Loader2, MapPin, RotateCcw, Search, X } from 'lucide-react'
+import { Check, Download, Loader2, MapPin, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
 import type {
   Corner,
   MessengerSource,
   NotificationCapabilities,
   Settings,
+  UpdateInfo,
   WeatherCity,
   WebServiceId,
   WidgetSection
@@ -96,6 +97,13 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
   const [cityResults, setCityResults] = useState<WeatherCity[]>([])
   const [citySearching, setCitySearching] = useState(false)
   const [cityError, setCityError] = useState<string | null>(null)
+  const [autoLaunch, setAutoLaunch] = useState(false)
+  const [autoLaunchBusy, setAutoLaunchBusy] = useState(false)
+  const [appVersion, setAppVersion] = useState<string | null>(null)
+  const [checkingUpdates, setCheckingUpdates] = useState(false)
+  const [updateResult, setUpdateResult] = useState<UpdateInfo | null>(null)
+  const [updateInstalling, setUpdateInstalling] = useState(false)
+  const [updateError, setUpdateError] = useState<string | null>(null)
 
   useEffect(() => {
     return () => {
@@ -119,6 +127,18 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
       .catch(() => {
         if (alive) setCapabilities(null)
       })
+    window.widgetApi.app
+      .getAutoLaunch()
+      .then((enabled) => {
+        if (alive) setAutoLaunch(enabled)
+      })
+      .catch(() => undefined)
+    window.widgetApi.app
+      .getInfo()
+      .then((info) => {
+        if (alive) setAppVersion(info.version)
+      })
+      .catch(() => undefined)
     return () => {
       alive = false
     }
@@ -208,6 +228,49 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
         ? hiddenMessengers.filter((value) => value !== id)
         : [...hiddenMessengers, id]
     })
+  }
+
+  const toggleAutoLaunch = async (): Promise<void> => {
+    if (autoLaunchBusy) return
+    setAutoLaunchBusy(true)
+    try {
+      const next = await window.widgetApi.app.setAutoLaunch(!autoLaunch)
+      setAutoLaunch(next)
+    } catch (toggleError) {
+      setError(formatIpcError(toggleError, 'Не удалось изменить автозапуск'))
+    } finally {
+      setAutoLaunchBusy(false)
+    }
+  }
+
+  const checkUpdates = async (): Promise<void> => {
+    if (checkingUpdates) return
+    setCheckingUpdates(true)
+    setUpdateError(null)
+    try {
+      const info = await window.widgetApi.app.checkUpdates()
+      setUpdateResult(info)
+    } catch (checkError) {
+      setUpdateError(formatIpcError(checkError, 'Не удалось проверить обновления'))
+    } finally {
+      setCheckingUpdates(false)
+    }
+  }
+
+  const runUpdate = async (): Promise<void> => {
+    if (!updateResult || updateInstalling) return
+    if (!updateResult.downloadUrl) {
+      void window.widgetApi.app.openExternal(updateResult.releaseUrl)
+      return
+    }
+    setUpdateInstalling(true)
+    setUpdateError(null)
+    try {
+      await window.widgetApi.app.installUpdate(updateResult.downloadUrl)
+    } catch (installError) {
+      setUpdateInstalling(false)
+      setUpdateError(formatIpcError(installError, 'Не удалось установить обновление'))
+    }
   }
 
   const save = async (): Promise<void> => {
@@ -419,6 +482,31 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
               </button>
             </div>
 
+            <div className="mt-2 flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2.5">
+              <div>
+                <p className="text-[10.5px] text-slate-300">Запускать вместе с Windows</p>
+                <p className="mt-0.5 text-[8.5px] text-slate-500">автозапуск при входе в систему</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoLaunch}
+                disabled={autoLaunchBusy}
+                onClick={() => void toggleAutoLaunch()}
+                className={`relative h-5 w-9 rounded-full border transition disabled:opacity-50 ${
+                  autoLaunch
+                    ? 'border-cyan-300/30 bg-cyan-300/25'
+                    : 'border-white/10 bg-white/[0.06]'
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all ${
+                    autoLaunch ? 'left-[18px]' : 'left-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+
             <div className="mt-2">
               <p className="mb-1.5 text-[10px] text-slate-400">Положение при запуске</p>
               <div className="grid grid-cols-2 gap-1.5">
@@ -499,6 +587,51 @@ export function SettingsModal({ settings, onClose, onSaved }: SettingsModalProps
             <p className="mt-2 text-[9.5px] leading-snug text-slate-400">
               Горячая клавиша: <span className="text-slate-200">{formatHotkey(HOTKEY)}</span>
             </p>
+          </section>
+
+          <section className="rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[10.5px] font-medium text-slate-200">
+                  Pulse Overlay {appVersion ? `v${appVersion}` : ''}
+                </p>
+                <p className="mt-0.5 text-[9px] text-slate-400">
+                  {updateResult
+                    ? updateResult.available
+                      ? `Доступна новая версия v${updateResult.latestVersion}`
+                      : 'Установлена последняя версия'
+                    : 'Проверка релизов на GitHub'}
+                </p>
+              </div>
+              {updateResult?.available ? (
+                <button
+                  type="button"
+                  disabled={updateInstalling}
+                  onClick={() => void runUpdate()}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/30 bg-cyan-300/15 px-2.5 py-1 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/25 disabled:opacity-50"
+                >
+                  {updateInstalling ? (
+                    <RefreshCw size={11} className="animate-spin" />
+                  ) : (
+                    <Download size={11} />
+                  )}
+                  {updateInstalling ? 'Обновляю…' : 'Обновить'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={checkingUpdates}
+                  onClick={() => void checkUpdates()}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[9.5px] text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
+                >
+                  <RefreshCw size={11} className={checkingUpdates ? 'animate-spin' : ''} />
+                  {checkingUpdates ? 'Проверка…' : 'Проверить'}
+                </button>
+              )}
+            </div>
+            {updateError ? (
+              <p className="mt-1.5 text-[9px] text-amber-200/85">{updateError}</p>
+            ) : null}
           </section>
           </>
           ) : null}

@@ -225,6 +225,8 @@ export interface WidgetApi {
   }
   app: {
     getInfo: () => Promise<AppInfo>
+    getAutoLaunch: () => Promise<boolean>
+    setAutoLaunch: (enabled: boolean) => Promise<boolean>
     checkUpdates: () => Promise<UpdateInfo>
     installUpdate: (downloadUrl: string) => Promise<void>
     openExternal: (url: string) => Promise<void>

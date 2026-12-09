@@ -40,6 +40,8 @@ const api: WidgetApi = {
   },
   app: {
     getInfo: () => ipcRenderer.invoke('app:get-info'),
+    getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
+    setAutoLaunch: (enabled) => ipcRenderer.invoke('app:set-auto-launch', enabled),
     checkUpdates: () => ipcRenderer.invoke('app:check-updates'),
     installUpdate: (downloadUrl) => ipcRenderer.invoke('app:install-update', downloadUrl),
     openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
