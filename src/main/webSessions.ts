@@ -278,8 +278,11 @@ export async function openWebSession(
     clearUnresponsiveTimer()
   })
 
-  window.webContents.on('did-fail-load', (_event, code, description, url) => {
+  window.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
     console.warn(`[web:${id}] load failed ${code} ${description} ${url}`)
+    if (isMainFrame && code !== -3 && !disposed && !runtime.allowClose) {
+      softReload(`did-fail-load:${code}`)
+    }
   })
 
   void window.loadURL(meta.url).catch((error) => {
@@ -348,7 +351,7 @@ export async function flushWebSessions(): Promise<void> {
     .map((runtime) => flushSession(runtime.window.webContents.session))
   await Promise.race([
     Promise.allSettled(flushes),
-    new Promise<void>((resolve) => setTimeout(resolve, 2500))
+    new Promise<void>((resolve) => setTimeout(resolve, 3500))
   ])
 }
 

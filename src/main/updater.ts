@@ -275,7 +275,9 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
   const psEscape = (value: string): string => value.replace(/'/g, "''")
   const script = [
     '$ErrorActionPreference = "SilentlyContinue"',
-    'Start-Sleep -Seconds 2',
+    `$parentPid = ${process.pid}`,
+    'Wait-Process -Id $parentPid -Timeout 10 -ErrorAction SilentlyContinue',
+    'Start-Sleep -Milliseconds 500',
     `$installRoot = '${psEscape(installRoot)}'`,
     `$backupDir = '${psEscape(backupDir)}'`,
     `$sourceDir = '${psEscape(sourceDir)}'`,
