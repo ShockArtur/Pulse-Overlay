@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { JSX, MouseEvent } from 'react'
-import { ExternalLink, Newspaper, TriangleAlert } from 'lucide-react'
+import { ExternalLink, Newspaper, Trash2, TriangleAlert } from 'lucide-react'
 import type { NewsPriority } from '../../../shared/types'
 import { useNews } from '../hooks/useNews'
 import { formatRefreshInterval, formatRelative } from '../utils/format'
@@ -36,12 +36,8 @@ export function NewsWidget({
   onAttach,
   onHide
 }: NewsWidgetProps): JSX.Element {
-  const { items, totalCount, loading, refreshing, error, fetchedAt, refresh } = useNews(
-    feeds,
-    limit,
-    refreshSec,
-    priorities
-  )
+  const { items, totalCount, loading, refreshing, error, fetchedAt, cleared, refresh, clear, restore } =
+    useNews(feeds, limit, refreshSec, priorities)
   const extraCount = Math.max(0, totalCount - items.length)
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set())
   const seenIdsRef = useRef<Set<string> | null>(null)
@@ -107,6 +103,19 @@ export function NewsWidget({
         onRefresh={refresh}
         refreshing={refreshing || loading}
         refreshTitle="Обновить новости"
+        extraAction={
+          items.length > 0 ? (
+            <button
+              type="button"
+              onClick={clear}
+              className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-rose-200"
+              title="Очистить ленту новостей"
+              aria-label="Очистить ленту новостей"
+            >
+              <Trash2 size={12} />
+            </button>
+          ) : null
+        }
         detached={detached}
         onDetach={onDetach}
         onAttach={onAttach}
@@ -122,19 +131,37 @@ export function NewsWidget({
           <SkeletonItem />
         </div>
       ) : items.length === 0 ? (
-        <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-300/15 bg-amber-300/[0.055] px-2.5 py-2 text-[10px] leading-snug text-amber-100/75">
-          <TriangleAlert size={12} className="mt-0.5 shrink-0" />
-          <div className="min-w-0">
-            <p>{error ?? 'Не удалось получить ни одной ленты.'}</p>
+        cleared && !error ? (
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-[10px] text-slate-400">
+            <div className="min-w-0">
+              <p className="font-medium text-slate-300">Лента очищена</p>
+              <p className="mt-0.5 text-[9.5px] text-slate-500">
+                Новые публикации появятся автоматически
+              </p>
+            </div>
             <button
               type="button"
-              onClick={refresh}
-              className="mt-1 text-[10px] font-medium text-amber-200 underline decoration-amber-200/30 underline-offset-2 hover:decoration-amber-200"
+              onClick={restore}
+              className="shrink-0 rounded-md border border-cyan-300/20 bg-cyan-300/[0.08] px-2 py-1 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
             >
-              Попробовать снова
+              Показать все
             </button>
           </div>
-        </div>
+        ) : (
+          <div className="mt-2.5 flex items-start gap-2 rounded-xl border border-amber-300/15 bg-amber-300/[0.055] px-2.5 py-2 text-[10px] leading-snug text-amber-100/75">
+            <TriangleAlert size={12} className="mt-0.5 shrink-0" />
+            <div className="min-w-0">
+              <p>{error ?? 'Не удалось получить ни одной ленты.'}</p>
+              <button
+                type="button"
+                onClick={refresh}
+                className="mt-1 text-[10px] font-medium text-amber-200 underline decoration-amber-200/30 underline-offset-2 hover:decoration-amber-200"
+              >
+                Попробовать снова
+              </button>
+            </div>
+          </div>
+        )
       ) : (
         <div className="mt-0.5 divide-y divide-white/[0.055]">
           {items.map((item, index) => {

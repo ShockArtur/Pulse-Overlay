@@ -24,6 +24,8 @@ export function useNews(
   const [error, setError] = useState<string | null>(null)
   const [fetchedAt, setFetchedAt] = useState<string | null>(null)
   const [refreshToken, setRefreshToken] = useState(0)
+  const [clearedAt, setClearedAt] = useState<number | null>(null)
+  const clearedAtRef = useRef<number | null>(null)
   const loadedOnce = useRef(false)
   const refreshMs = Math.max(5_000, refreshSec * 1000)
 
@@ -39,8 +41,18 @@ export function useNews(
       try {
         const result = await window.widgetApi.news.fetch(feedList, limit, priorityMap)
         if (!alive) return
-        setItems(result.items)
-        setTotalCount(result.totalCount)
+        const cutoff = clearedAtRef.current
+        if (cutoff !== null) {
+          const freshItems = result.items.filter((item) => {
+            const ts = Date.parse(item.publishedAt)
+            return Number.isFinite(ts) && ts > cutoff
+          })
+          setItems(freshItems)
+          setTotalCount(freshItems.length)
+        } else {
+          setItems(result.items)
+          setTotalCount(result.totalCount)
+        }
         setErrors(result.errors)
         setFetchedAt(result.fetchedAt)
       } catch (loadError) {
@@ -66,5 +78,31 @@ export function useNews(
 
   const refresh = useCallback(() => setRefreshToken((value) => value + 1), [])
 
-  return { items, totalCount, errors, loading, refreshing, error, fetchedAt, refresh }
+  const clear = useCallback(() => {
+    const now = Date.now()
+    clearedAtRef.current = now
+    setClearedAt(now)
+    setItems([])
+    setTotalCount(0)
+  }, [])
+
+  const restore = useCallback(() => {
+    clearedAtRef.current = null
+    setClearedAt(null)
+    setRefreshToken((value) => value + 1)
+  }, [])
+
+  return {
+    items,
+    totalCount,
+    errors,
+    loading,
+    refreshing,
+    error,
+    fetchedAt,
+    cleared: clearedAt !== null,
+    refresh,
+    clear,
+    restore
+  }
 }
