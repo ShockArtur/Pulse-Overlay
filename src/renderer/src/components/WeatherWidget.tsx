@@ -13,10 +13,19 @@ import { SectionHeader } from './SectionHeader'
 
 interface WeatherWidgetProps {
   location: WeatherLocation
-  onHide: () => void
+  detached?: boolean
+  onDetach?: () => void
+  onAttach?: () => void
+  onHide?: () => void
 }
 
-export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Element {
+export function WeatherWidget({
+  location,
+  detached = false,
+  onDetach,
+  onAttach,
+  onHide
+}: WeatherWidgetProps): JSX.Element {
   const { data, loading, refreshing, error, refresh } = useWeather(location)
   const precipitation = data ? nextPrecipitation(data.hourly, data.current.time) : ''
   const today = data?.daily[0]
@@ -41,7 +50,10 @@ export function WeatherWidget({ location, onHide }: WeatherWidgetProps): JSX.Ele
         onRefresh={refresh}
         refreshing={loading || refreshing}
         refreshTitle="Обновить погоду"
-        onHide={onHide}
+        detached={detached}
+        onDetach={onDetach}
+        onAttach={onAttach}
+        onHide={detached ? undefined : onHide}
         hideTitle="Скрыть блок «Погода»"
       />
 

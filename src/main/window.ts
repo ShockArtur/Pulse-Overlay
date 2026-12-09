@@ -3,12 +3,29 @@ import type { Display, Rectangle } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { WINDOW_HEIGHT, WINDOW_WIDTH } from '../shared/defaults'
-import type { Corner, Settings } from '../shared/types'
+import {
+  DETACHED_WINDOW_HEIGHT,
+  DETACHED_WINDOW_WIDTH,
+  MAX_WINDOW_HEIGHT,
+  MAX_WINDOW_WIDTH,
+  MIN_DETACHED_HEIGHT,
+  MIN_DETACHED_WIDTH,
+  MIN_WINDOW_HEIGHT,
+  MIN_WINDOW_WIDTH,
+  SECTION_LABELS,
+  WINDOW_HEIGHT,
+  WINDOW_WIDTH
+} from '../shared/defaults'
+import { WIDGET_SECTIONS } from '../shared/types'
+import type { Corner, Settings, WidgetSection, WindowBounds } from '../shared/types'
 
 const EDGE_MARGIN = 16
 const MIN_CONTENT_HEIGHT = 200
 const WINDOW_CORNER_RADIUS = 24
+
+function clampInt(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value)))
+}
 
 function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): void {
   if (win.isDestroyed()) return
@@ -38,15 +55,46 @@ function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): v
   }
 }
 
+export interface DetachedWindowCallbacks {
+  onBoundsChange: (section: WidgetSection, bounds: WindowBounds, manualHeight: boolean) => void
+  onClosedByUser: (section: WidgetSection) => void
+}
+
 let mainWindow: BrowserWindow | null = null
+const detachedWindows = new Map<WidgetSection, BrowserWindow>()
+const detachedManualHeights = new Map<WidgetSection, number>()
+const programmaticClosing = new Set<WidgetSection>()
+const windowHoverState = new WeakMap<BrowserWindow, boolean>()
+
+let detachedCallbacks: DetachedWindowCallbacks | null = null
 let quitting = false
 let currentOpacity = 1
+let currentAlwaysOnTop = true
 let previewOpacity: number | null = null
 let currentCorner: Corner = 'top-right'
-let hovered = false
+let currentWidth = WINDOW_WIDTH
+let currentFixedHeight: number | null = null
+let lastAutoContentHeight = WINDOW_HEIGHT
 
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow
+}
+
+export function getDetachedWindow(section: WidgetSection): BrowserWindow | null {
+  const win = detachedWindows.get(section)
+  return win && !win.isDestroyed() ? win : null
+}
+
+export function getSectionForWindow(win: BrowserWindow | null): WidgetSection | null {
+  if (!win) return null
+  for (const [section, candidate] of detachedWindows) {
+    if (candidate === win) return section
+  }
+  return null
+}
+
+export function registerDetachedWindowCallbacks(callbacks: DetachedWindowCallbacks): void {
+  detachedCallbacks = callbacks
 }
 
 export function setQuitting(value: boolean): void {
@@ -58,9 +106,28 @@ export function resourcePath(fileName: string): string {
   return join(base, fileName)
 }
 
-function computeBounds(corner: Corner, workArea: Rectangle): Rectangle {
-  const width = Math.min(WINDOW_WIDTH, Math.max(320, workArea.width - EDGE_MARGIN * 2))
-  const height = Math.min(WINDOW_HEIGHT, Math.max(320, workArea.height - EDGE_MARGIN * 2))
+export function broadcastToOverlayWindows(channel: string, ...args: unknown[]): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, ...args)
+  }
+  for (const win of detachedWindows.values()) {
+    if (!win.isDestroyed()) {
+      win.webContents.send(channel, ...args)
+    }
+  }
+}
+
+function computeBounds(
+  corner: Corner,
+  workArea: Rectangle,
+  requestedWidth = currentWidth,
+  requestedHeight?: number | null
+): Rectangle {
+  const maxW = Math.max(MIN_WINDOW_WIDTH, workArea.width - EDGE_MARGIN * 2)
+  const maxH = Math.max(MIN_WINDOW_HEIGHT, workArea.height - EDGE_MARGIN * 2)
+  const width = clampInt(requestedWidth, MIN_WINDOW_WIDTH, Math.min(MAX_WINDOW_WIDTH, maxW))
+  const baseHeight = requestedHeight ?? currentFixedHeight ?? WINDOW_HEIGHT
+  const height = clampInt(baseHeight, MIN_WINDOW_HEIGHT, Math.min(MAX_WINDOW_HEIGHT, maxH))
   const left = workArea.x + EDGE_MARGIN
   const right = workArea.x + workArea.width - width - EDGE_MARGIN
   const top = workArea.y + EDGE_MARGIN
@@ -92,80 +159,249 @@ function cursorDisplay(): Display {
 }
 
 function positionWindow(corner: Corner): void {
-  if (!mainWindow) return
+  if (!mainWindow || mainWindow.isDestroyed()) return
   const display = cursorDisplay()
-  mainWindow.setBounds(computeBounds(corner, display.workArea))
+  const heightHint = currentFixedHeight ?? lastAutoContentHeight
+  mainWindow.setBounds(computeBounds(corner, display.workArea, currentWidth, heightHint))
+  applyRoundedShape(mainWindow)
 }
 
 export function resetWindowPosition(corner: Corner): void {
   positionWindow(corner)
 }
 
-export function resizeWindowToContent(contentHeight: number): void {
-  if (!mainWindow || !Number.isFinite(contentHeight)) return
-  const current = mainWindow.getBounds()
+export function resizeWindowToContent(
+  contentHeight: number,
+  targetWin?: BrowserWindow | null,
+  force = false
+): void {
+  const win = targetWin ?? mainWindow
+  if (!win || win.isDestroyed() || !Number.isFinite(contentHeight)) return
+
+  const section = getSectionForWindow(win)
+  const current = win.getBounds()
   const display = screen.getDisplayMatching(current)
-  const maxHeight = Math.min(WINDOW_HEIGHT, display.workArea.height - EDGE_MARGIN * 2)
-  const target = Math.round(
-    Math.min(maxHeight, Math.max(MIN_CONTENT_HEIGHT, contentHeight))
-  )
-  if (Math.abs(current.height - target) < 2) return
+  const maxScreenHeight = Math.min(MAX_WINDOW_HEIGHT, display.workArea.height - EDGE_MARGIN * 2)
+
+  if (section === null) {
+    // Main window
+    const autoCap = Math.min(WINDOW_HEIGHT, maxScreenHeight)
+    const clampedAuto = clampInt(contentHeight, MIN_CONTENT_HEIGHT, autoCap)
+    if (!force) {
+      lastAutoContentHeight = clampedAuto
+    }
+
+    let targetHeight: number
+    if (currentFixedHeight !== null) {
+      if (force) {
+        const needed = clampInt(contentHeight, MIN_WINDOW_HEIGHT, maxScreenHeight)
+        targetHeight = Math.max(Math.min(currentFixedHeight, maxScreenHeight), needed)
+      } else {
+        targetHeight = clampInt(currentFixedHeight, MIN_WINDOW_HEIGHT, maxScreenHeight)
+      }
+    } else {
+      targetHeight = force
+        ? clampInt(contentHeight, MIN_CONTENT_HEIGHT, maxScreenHeight)
+        : clampedAuto
+    }
+
+    if (Math.abs(current.height - targetHeight) < 2) return
+
+    const bottomAnchored =
+      current.y + current.height >= display.workArea.y + display.workArea.height - 4
+    win.setBounds({
+      x: current.x,
+      y: bottomAnchored ? current.y + current.height - targetHeight : current.y,
+      width: current.width,
+      height: targetHeight
+    })
+    applyRoundedShape(win)
+    return
+  }
+
+  // Detached section window
+  const manualHeight = detachedManualHeights.get(section)
+  let targetHeight: number
+  if (typeof manualHeight === 'number') {
+    if (force) {
+      const needed = clampInt(contentHeight, MIN_DETACHED_HEIGHT, maxScreenHeight)
+      targetHeight = Math.max(Math.min(manualHeight, maxScreenHeight), needed)
+    } else {
+      targetHeight = clampInt(manualHeight, MIN_DETACHED_HEIGHT, maxScreenHeight)
+    }
+  } else {
+    targetHeight = clampInt(contentHeight, MIN_DETACHED_HEIGHT, maxScreenHeight)
+  }
+
+  if (Math.abs(current.height - targetHeight) < 2) return
 
   const bottomAnchored =
     current.y + current.height >= display.workArea.y + display.workArea.height - 4
-  mainWindow.setBounds({
+  win.setBounds({
     x: current.x,
-    y: bottomAnchored ? current.y + current.height - target : current.y,
+    y: bottomAnchored ? current.y + current.height - targetHeight : current.y,
     width: current.width,
-    height: target
+    height: targetHeight
   })
-  applyRoundedShape(mainWindow)
+  applyRoundedShape(win)
+}
+
+export function getOverlayWindowBounds(targetWin?: BrowserWindow | null): WindowBounds {
+  const win = targetWin ?? mainWindow
+  if (!win || win.isDestroyed()) {
+    return { x: 0, y: 0, width: currentWidth, height: currentFixedHeight ?? WINDOW_HEIGHT }
+  }
+  return win.getBounds()
+}
+
+export function setOverlayWindowBounds(
+  targetWin: BrowserWindow | null,
+  rawBounds: WindowBounds,
+  options?: { manualHeight?: boolean }
+): WindowBounds {
+  const win = targetWin ?? mainWindow
+  if (!win || win.isDestroyed()) return rawBounds
+
+  const section = getSectionForWindow(win)
+  const minW = section ? MIN_DETACHED_WIDTH : MIN_WINDOW_WIDTH
+  const minH = section ? MIN_DETACHED_HEIGHT : MIN_WINDOW_HEIGHT
+  const clamped: WindowBounds = {
+    x: Math.round(rawBounds.x),
+    y: Math.round(rawBounds.y),
+    width: clampInt(rawBounds.width, minW, MAX_WINDOW_WIDTH),
+    height: clampInt(rawBounds.height, minH, MAX_WINDOW_HEIGHT)
+  }
+
+  if (section === null) {
+    currentWidth = clamped.width
+    if (options?.manualHeight) {
+      currentFixedHeight = clamped.height
+    }
+  } else if (options?.manualHeight) {
+    detachedManualHeights.set(section, clamped.height)
+  }
+
+  win.setBounds(clamped)
+  applyRoundedShape(win)
+  return clamped
+}
+
+export function isDetachedManualHeight(section: WidgetSection): boolean {
+  return detachedManualHeights.has(section)
+}
+
+function showDetachedWindows(): void {
+  const display = cursorDisplay()
+  for (const [section, win] of detachedWindows) {
+    if (win.isDestroyed()) continue
+    if (win.isMinimized()) win.restore()
+    if (!hasVisibleArea(win.getBounds())) {
+      const next = computeInitialDetachedBounds(section, display.workArea)
+      win.setBounds(next)
+      applyRoundedShape(win)
+    }
+    win.showInactive()
+    if (currentAlwaysOnTop) {
+      win.setAlwaysOnTop(true, 'screen-saver')
+    }
+  }
+}
+
+function hideDetachedWindows(): void {
+  for (const win of detachedWindows.values()) {
+    if (win.isDestroyed()) continue
+    windowHoverState.set(win, false)
+    if (win.isVisible()) win.hide()
+  }
+}
+
+export function hideMainWindow(): void {
+  hideDetachedWindows()
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.hide()
+  }
 }
 
 export function showMainWindow(): void {
-  if (!mainWindow) return
+  if (!mainWindow || mainWindow.isDestroyed()) return
   if (mainWindow.isMinimized()) mainWindow.restore()
   const display = cursorDisplay()
   if (!intersects(mainWindow.getBounds(), display.workArea)) {
-    mainWindow.setBounds(computeBounds(currentCorner, display.workArea))
+    mainWindow.setBounds(
+      computeBounds(
+        currentCorner,
+        display.workArea,
+        currentWidth,
+        currentFixedHeight ?? lastAutoContentHeight
+      )
+    )
     applyRoundedShape(mainWindow)
   }
+  showDetachedWindows()
   mainWindow.show()
   mainWindow.focus()
   mainWindow.moveTop()
 }
 
+export function openSettingsInMainWindow(): void {
+  showMainWindow()
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('ui:open-settings')
+  }
+}
+
 export function toggleMainWindow(): void {
-  if (!mainWindow) return
-  if (mainWindow.isVisible()) {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  const anyVisible =
+    mainWindow.isVisible() ||
+    [...detachedWindows.values()].some((win) => !win.isDestroyed() && win.isVisible())
+
+  if (anyVisible) {
     const display = cursorDisplay()
-    if (!intersects(mainWindow.getBounds(), display.workArea)) {
+    if (mainWindow.isVisible() && !intersects(mainWindow.getBounds(), display.workArea)) {
       // The widget is visible on another monitor. The first hotkey press
       // should bring it to the current screen instead of hiding it.
-      mainWindow.setBounds(computeBounds(currentCorner, display.workArea))
+      mainWindow.setBounds(
+        computeBounds(
+          currentCorner,
+          display.workArea,
+          currentWidth,
+          currentFixedHeight ?? lastAutoContentHeight
+        )
+      )
       applyRoundedShape(mainWindow)
       showMainWindow()
       return
     }
-    mainWindow.hide()
+    hideMainWindow()
   } else {
     showMainWindow()
   }
 }
 
-function syncWindowOpacity(): void {
-  if (!mainWindow) return
-  const target = previewOpacity ?? (hovered ? 1 : currentOpacity)
+function syncSingleWindowOpacity(win: BrowserWindow | null): void {
+  if (!win || win.isDestroyed()) return
+  const isHovered = windowHoverState.get(win) ?? false
+  const target = previewOpacity ?? (isHovered ? 1 : currentOpacity)
   try {
-    mainWindow.setOpacity(target)
+    win.setOpacity(target)
   } catch (error) {
     console.warn('[window] setOpacity не поддерживается платформой:', error)
   }
 }
 
-export function setWindowHover(hoveredValue: boolean): void {
-  hovered = hoveredValue
-  syncWindowOpacity()
+function syncAllWindowsOpacity(): void {
+  syncSingleWindowOpacity(mainWindow)
+  for (const win of detachedWindows.values()) {
+    syncSingleWindowOpacity(win)
+  }
+}
+
+export function setWindowHover(hoveredValue: boolean, targetWin?: BrowserWindow | null): void {
+  const win = targetWin ?? mainWindow
+  if (!win || win.isDestroyed()) return
+  windowHoverState.set(win, hoveredValue)
+  syncSingleWindowOpacity(win)
 }
 
 export function setWindowPreviewOpacity(opacity: number | null): void {
@@ -173,22 +409,307 @@ export function setWindowPreviewOpacity(opacity: number | null): void {
     typeof opacity === 'number' && Number.isFinite(opacity)
       ? Math.min(1, Math.max(0.55, opacity))
       : null
-  syncWindowOpacity()
+  syncAllWindowsOpacity()
+}
+
+function applyAlwaysOnTop(win: BrowserWindow, enabled: boolean): void {
+  if (win.isDestroyed()) return
+  if (enabled) {
+    win.setAlwaysOnTop(true, 'screen-saver')
+  } else {
+    win.setAlwaysOnTop(false)
+  }
 }
 
 export function applyWindowSettings(settings: Settings, reposition = false): void {
-  if (!mainWindow) return
   currentOpacity = settings.opacity
   currentCorner = settings.corner
-  syncWindowOpacity()
+  currentAlwaysOnTop = settings.alwaysOnTop
+  currentWidth = clampInt(settings.windowWidth ?? WINDOW_WIDTH, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH)
+  currentFixedHeight =
+    typeof settings.windowHeight === 'number' && Number.isFinite(settings.windowHeight)
+      ? clampInt(settings.windowHeight, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
+      : null
 
-  if (settings.alwaysOnTop) {
-    mainWindow.setAlwaysOnTop(true, 'screen-saver')
-  } else {
-    mainWindow.setAlwaysOnTop(false)
+  syncAllWindowsOpacity()
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    applyAlwaysOnTop(mainWindow, settings.alwaysOnTop)
+
+    if (reposition) {
+      positionWindow(settings.corner)
+    } else {
+      const current = mainWindow.getBounds()
+      const display = screen.getDisplayMatching(current)
+      const workArea = display.workArea
+      const maxH = Math.min(MAX_WINDOW_HEIGHT, workArea.height - EDGE_MARGIN * 2)
+      const targetHeight =
+        currentFixedHeight !== null
+          ? clampInt(currentFixedHeight, MIN_WINDOW_HEIGHT, maxH)
+          : clampInt(lastAutoContentHeight, MIN_CONTENT_HEIGHT, Math.min(WINDOW_HEIGHT, maxH))
+
+      if (current.width !== currentWidth || (currentFixedHeight !== null && current.height !== targetHeight)) {
+        const rightLimit = workArea.x + workArea.width - EDGE_MARGIN
+        const rightOverflow = current.x + currentWidth - rightLimit
+        const nextX =
+          rightOverflow > 0 ? Math.max(workArea.x + EDGE_MARGIN, current.x - rightOverflow) : current.x
+        mainWindow.setBounds({
+          x: nextX,
+          y: current.y,
+          width: currentWidth,
+          height: currentFixedHeight !== null ? targetHeight : current.height
+        })
+        applyRoundedShape(mainWindow)
+      }
+    }
   }
 
-  if (reposition) positionWindow(settings.corner)
+  for (const win of detachedWindows.values()) {
+    applyAlwaysOnTop(win, settings.alwaysOnTop)
+  }
+}
+
+function computeInitialDetachedBounds(
+  section: WidgetSection,
+  workArea: Rectangle,
+  savedBounds?: WindowBounds | null
+): WindowBounds {
+  if (savedBounds) {
+    const candidate: WindowBounds = {
+      x: Math.round(savedBounds.x),
+      y: Math.round(savedBounds.y),
+      width: clampInt(savedBounds.width, MIN_DETACHED_WIDTH, MAX_WINDOW_WIDTH),
+      height: clampInt(savedBounds.height, MIN_DETACHED_HEIGHT, MAX_WINDOW_HEIGHT)
+    }
+    if (hasVisibleArea(candidate)) return candidate
+  }
+
+  const width = clampInt(
+    Math.min(currentWidth, DETACHED_WINDOW_WIDTH),
+    MIN_DETACHED_WIDTH,
+    Math.max(MIN_DETACHED_WIDTH, workArea.width - EDGE_MARGIN * 2)
+  )
+  const height = clampInt(
+    DETACHED_WINDOW_HEIGHT,
+    MIN_DETACHED_HEIGHT,
+    Math.max(MIN_DETACHED_HEIGHT, workArea.height - EDGE_MARGIN * 2)
+  )
+
+  const mainBounds = mainWindow && !mainWindow.isDestroyed() ? mainWindow.getBounds() : null
+  const mainOnRight = mainBounds
+    ? mainBounds.x + mainBounds.width / 2 >= workArea.x + workArea.width / 2
+    : !currentCorner.endsWith('left')
+
+  const baseLeft = workArea.x + EDGE_MARGIN
+  const baseRight = workArea.x + workArea.width - width - EDGE_MARGIN
+  const x = mainOnRight ? baseLeft : baseRight
+
+  const existingIndex = [...detachedWindows.keys()].filter((key) => key !== section).length
+  const maxTop = Math.max(workArea.y + EDGE_MARGIN, workArea.y + workArea.height - height - EDGE_MARGIN)
+  const cascadedY = workArea.y + EDGE_MARGIN + existingIndex * 56
+  const y = Math.min(maxTop, cascadedY)
+
+  return { x, y, width, height }
+}
+
+function loadRendererUrl(win: BrowserWindow, section?: WidgetSection): void {
+  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
+  if (!app.isPackaged && devServerUrl) {
+    const url = new URL(devServerUrl)
+    if (section) url.searchParams.set('section', section)
+    void win.loadURL(url.toString())
+  } else {
+    const indexHtml = join(__dirname, '../renderer/index.html')
+    if (section) {
+      void win.loadFile(indexHtml, { query: { section } })
+    } else {
+      void win.loadFile(indexHtml)
+    }
+  }
+}
+
+function attachOverlayWindowGuards(win: BrowserWindow): void {
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    void openExternalSafely(url).catch((error) => console.warn('[window] openExternal:', error))
+    return { action: 'deny' }
+  })
+
+  win.webContents.on('will-navigate', (event, url) => {
+    if (url === win.webContents.getURL()) return
+    event.preventDefault()
+    void openExternalSafely(url).catch((error) => console.warn('[window] navigation blocked:', error))
+  })
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    console.error('[window] Renderer process gone:', details.reason)
+  })
+}
+
+function createDetachedWindow(section: WidgetSection, settings: Settings): BrowserWindow {
+  const existing = detachedWindows.get(section)
+  if (existing && !existing.isDestroyed()) return existing
+
+  const config = settings.detachedWindows?.[section]
+  if (config?.manualHeight && config.bounds?.height) {
+    detachedManualHeights.set(section, config.bounds.height)
+  } else {
+    detachedManualHeights.delete(section)
+  }
+
+  const display = cursorDisplay()
+  const bounds = computeInitialDetachedBounds(section, display.workArea, config?.bounds)
+  const iconPath = resourcePath('icon.png')
+  const preloadPath = join(__dirname, '../preload/index.js')
+
+  const win = new BrowserWindow({
+    ...bounds,
+    minWidth: MIN_DETACHED_WIDTH,
+    maxWidth: MAX_WINDOW_WIDTH,
+    minHeight: MIN_DETACHED_HEIGHT,
+    maxHeight: MAX_WINDOW_HEIGHT,
+    frame: false,
+    thickFrame: false,
+    transparent: false,
+    backgroundColor: '#0b111e',
+    show: false,
+    resizable: true,
+    movable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    autoHideMenuBar: true,
+    roundedCorners: false,
+    title: `Pulse — ${SECTION_LABELS[section]}`,
+    ...(existsSync(iconPath) ? { icon: iconPath } : {}),
+    webPreferences: {
+      preload: preloadPath,
+      partition: 'persist:pulse-overlay',
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false,
+      backgroundThrottling: false
+    }
+  })
+
+  detachedWindows.set(section, win)
+  windowHoverState.set(win, false)
+  applyRoundedShape(win)
+
+  win.on('resize', () => {
+    applyRoundedShape(win)
+  })
+
+  win.setMenuBarVisibility(false)
+  applyAlwaysOnTop(win, settings.alwaysOnTop)
+  syncSingleWindowOpacity(win)
+
+  if (process.platform === 'darwin') {
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  }
+
+  let revealed = false
+  const reveal = (): void => {
+    if (revealed || win.isDestroyed()) return
+    revealed = true
+    // Respect overlay hidden state: if mainWindow exists and is already revealed & hidden, wait for showMainWindow.
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible() && mainWindowRevealed) {
+      return
+    }
+    if (!hasVisibleArea(win.getBounds())) {
+      win.setBounds(computeInitialDetachedBounds(section, cursorDisplay().workArea))
+      applyRoundedShape(win)
+    }
+    win.showInactive()
+    if (currentAlwaysOnTop) {
+      win.setAlwaysOnTop(true, 'screen-saver')
+    }
+  }
+
+  win.once('ready-to-show', reveal)
+  win.webContents.once('did-finish-load', () => setTimeout(reveal, 500))
+  setTimeout(reveal, 2500)
+
+  win.on('hide', () => {
+    windowHoverState.set(win, false)
+    syncSingleWindowOpacity(win)
+  })
+
+  let moveSaveTimer: ReturnType<typeof setTimeout> | null = null
+  win.on('moved', () => {
+    if (win.isDestroyed()) return
+    if (moveSaveTimer) clearTimeout(moveSaveTimer)
+    moveSaveTimer = setTimeout(() => {
+      if (win.isDestroyed()) return
+      detachedCallbacks?.onBoundsChange(
+        section,
+        win.getBounds(),
+        detachedManualHeights.has(section)
+      )
+    }, 350)
+  })
+
+  win.on('closed', () => {
+    if (moveSaveTimer) {
+      clearTimeout(moveSaveTimer)
+      moveSaveTimer = null
+    }
+    if (detachedWindows.get(section) === win) {
+      detachedWindows.delete(section)
+    }
+    const closedProgrammatically = programmaticClosing.has(section)
+    programmaticClosing.delete(section)
+    if (!quitting && !closedProgrammatically) {
+      detachedCallbacks?.onClosedByUser(section)
+    }
+  })
+
+  attachOverlayWindowGuards(win)
+  loadRendererUrl(win, section)
+
+  return win
+}
+
+function closeDetachedWindowProgrammatically(section: WidgetSection): void {
+  const win = detachedWindows.get(section)
+  if (!win) return
+  detachedWindows.delete(section)
+  if (win.isDestroyed()) return
+  programmaticClosing.add(section)
+  win.close()
+}
+
+function closeAllDetachedWindowsForQuit(): void {
+  for (const section of [...detachedWindows.keys()]) {
+    closeDetachedWindowProgrammatically(section)
+  }
+}
+
+export function syncDetachedWindows(settings: Settings): void {
+  const hidden = settings.hiddenSections ?? []
+  for (const section of WIDGET_SECTIONS) {
+    const config = settings.detachedWindows?.[section]
+    const shouldBeOpen = Boolean(config?.detached) && !hidden.includes(section)
+    const existing = detachedWindows.get(section)
+    if (shouldBeOpen) {
+      if (!existing || existing.isDestroyed()) {
+        createDetachedWindow(section, settings)
+      } else {
+        if (config?.manualHeight && config.bounds?.height) {
+          detachedManualHeights.set(section, config.bounds.height)
+        } else if (!config?.manualHeight) {
+          detachedManualHeights.delete(section)
+        }
+        applyAlwaysOnTop(existing, settings.alwaysOnTop)
+        syncSingleWindowOpacity(existing)
+      }
+    } else if (existing) {
+      closeDetachedWindowProgrammatically(section)
+    }
+  }
 }
 
 const sourceWindows = new Set<BrowserWindow>()
@@ -258,12 +779,28 @@ export async function openExternalSafely(rawUrl: string): Promise<void> {
   openSourceWindow(url)
 }
 
+let mainWindowRevealed = false
+
 export function createMainWindow(
   settings: Settings,
   onPositionChange?: (position: { x: number; y: number }) => void
 ): BrowserWindow {
+  currentOpacity = settings.opacity
+  currentCorner = settings.corner
+  currentAlwaysOnTop = settings.alwaysOnTop
+  currentWidth = clampInt(settings.windowWidth ?? WINDOW_WIDTH, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH)
+  currentFixedHeight =
+    typeof settings.windowHeight === 'number' && Number.isFinite(settings.windowHeight)
+      ? clampInt(settings.windowHeight, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
+      : null
+
   const display = cursorDisplay()
-  const defaultBounds = computeBounds(settings.corner, display.workArea)
+  const defaultBounds = computeBounds(
+    settings.corner,
+    display.workArea,
+    currentWidth,
+    currentFixedHeight ?? WINDOW_HEIGHT
+  )
   const savedBounds = settings.windowPosition
     ? { ...defaultBounds, x: settings.windowPosition.x, y: settings.windowPosition.y }
     : null
@@ -273,8 +810,10 @@ export function createMainWindow(
 
   const window = new BrowserWindow({
     ...bounds,
-    minWidth: 320,
-    minHeight: 420,
+    minWidth: MIN_WINDOW_WIDTH,
+    maxWidth: MAX_WINDOW_WIDTH,
+    minHeight: MIN_WINDOW_HEIGHT,
+    maxHeight: MAX_WINDOW_HEIGHT,
     frame: false,
     thickFrame: false,
     // This Windows session cannot composite transparent Electron windows
@@ -284,7 +823,7 @@ export function createMainWindow(
     transparent: false,
     backgroundColor: '#0b111e',
     show: false,
-    resizable: false,
+    resizable: true,
     movable: true,
     minimizable: false,
     maximizable: false,
@@ -310,9 +849,8 @@ export function createMainWindow(
   })
 
   mainWindow = window
-  currentOpacity = settings.opacity
-  currentCorner = settings.corner
-  hovered = false
+  mainWindowRevealed = false
+  windowHoverState.set(window, false)
   applyRoundedShape(window)
 
   window.on('resize', () => {
@@ -320,19 +858,19 @@ export function createMainWindow(
   })
 
   window.setMenuBarVisibility(false)
-  window.setAlwaysOnTop(settings.alwaysOnTop, 'screen-saver')
+  applyAlwaysOnTop(window, settings.alwaysOnTop)
   window.setOpacity(settings.opacity)
 
   if (process.platform === 'darwin') {
     window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   }
 
-  let revealed = false
   const reveal = (): void => {
-    if (revealed || window.isDestroyed()) return
+    if (mainWindowRevealed || window.isDestroyed()) return
     if (!hasVisibleArea(window.getBounds())) positionWindow(settings.corner)
-    revealed = true
+    mainWindowRevealed = true
     window.show()
+    showDetachedWindows()
   }
 
   window.once('ready-to-show', reveal)
@@ -346,12 +884,8 @@ export function createMainWindow(
   })
 
   window.on('hide', () => {
-    hovered = false
-    try {
-      window.setOpacity(currentOpacity)
-    } catch {
-      // Platform may not support opacity.
-    }
+    windowHoverState.set(window, false)
+    syncSingleWindowOpacity(window)
   })
 
   let moveSaveTimer: ReturnType<typeof setTimeout> | null = null
@@ -372,32 +906,15 @@ export function createMainWindow(
     }
     if (mainWindow === window) {
       mainWindow = null
+      quitting = true
+      closeAllDetachedWindowsForQuit()
       // Service windows may still exist; closing the widget must quit the app.
-      if (!quitting) app.quit()
+      app.quit()
     }
   })
 
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    void openExternalSafely(url).catch((error) => console.warn('[window] openExternal:', error))
-    return { action: 'deny' }
-  })
-
-  window.webContents.on('will-navigate', (event, url) => {
-    if (url === window.webContents.getURL()) return
-    event.preventDefault()
-    void openExternalSafely(url).catch((error) => console.warn('[window] navigation blocked:', error))
-  })
-
-  window.webContents.on('render-process-gone', (_event, details) => {
-    console.error('[window] Renderer process gone:', details.reason)
-  })
-
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
-  if (!app.isPackaged && devServerUrl) {
-    void window.loadURL(devServerUrl)
-  } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'))
-  }
+  attachOverlayWindowGuards(window)
+  loadRendererUrl(window)
 
   // Development/QA helper used to produce a screenshot without extra tooling.
   const screenshotPath = process.env['WIDGET_SCREENSHOT']

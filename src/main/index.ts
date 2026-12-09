@@ -20,10 +20,13 @@ import { SettingsStore } from './settings'
 import { createAppTray } from './tray'
 import { disposeWebSessions, flushWebSessions, openWebSession } from './webSessions'
 import {
+  broadcastToOverlayWindows,
   createMainWindow,
   getMainWindow,
+  registerDetachedWindowCallbacks,
   setQuitting,
   showMainWindow,
+  syncDetachedWindows,
   toggleMainWindow
 } from './window'
 
@@ -110,13 +113,65 @@ async function bootstrap(): Promise<void> {
 
   const store = new SettingsStore()
   let settings = await store.load()
+
+  registerDetachedWindowCallbacks({
+    onBoundsChange: (section, bounds, manualHeight) => {
+      const current = store.get()
+      const prev = current.detachedWindows?.[section]
+      void store
+        .save({
+          detachedWindows: {
+            ...(current.detachedWindows ?? {}),
+            [section]: {
+              detached: prev?.detached ?? true,
+              bounds,
+              manualHeight: manualHeight || Boolean(prev?.manualHeight)
+            }
+          }
+        })
+        .then((next) => {
+          broadcastToOverlayWindows('settings:updated', next)
+        })
+        .catch((error: unknown) => {
+          console.warn(`[window:${section}] save bounds failed:`, error)
+        })
+    },
+    onClosedByUser: (section) => {
+      const current = store.get()
+      const prev = current.detachedWindows?.[section]
+      void store
+        .save({
+          detachedWindows: {
+            ...(current.detachedWindows ?? {}),
+            [section]: {
+              detached: false,
+              bounds: prev?.bounds ?? null,
+              manualHeight: prev?.manualHeight ?? false
+            }
+          }
+        })
+        .then((next) => {
+          broadcastToOverlayWindows('settings:updated', next)
+        })
+        .catch((error: unknown) => {
+          console.warn(`[window:${section}] attach after close failed:`, error)
+        })
+    }
+  })
+
   const window = createMainWindow(settings, (position) => {
-    void store.save({ windowPosition: position }).catch((error: unknown) => {
-      console.warn('[window] save position failed:', error)
-    })
+    void store
+      .save({ windowPosition: position })
+      .then((next) => {
+        broadcastToOverlayWindows('settings:updated', next)
+      })
+      .catch((error: unknown) => {
+        console.warn('[window] save position failed:', error)
+      })
   })
 
   registerIpcHandlers(store)
+  syncDetachedWindows(settings)
   createAppTray(window, store, quitApplication)
 
   // Migrate profiles created before enabledWebSessions existed: restore any

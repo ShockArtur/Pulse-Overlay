@@ -3,6 +3,7 @@ import type { JSX } from 'react'
 import {
   Activity,
   CloudSun,
+  CornerDownLeft,
   Download,
   GripVertical,
   MessagesSquare,
@@ -15,11 +16,23 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { AccentTheme, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
-import { HOTKEY, RELEASE_NOTES, SECTION_LABELS, WINDOW_HEIGHT } from '../../shared/defaults'
+import {
+  HOTKEY,
+  MAX_WINDOW_HEIGHT,
+  MAX_WINDOW_WIDTH,
+  MIN_DETACHED_HEIGHT,
+  MIN_DETACHED_WIDTH,
+  MIN_WINDOW_HEIGHT,
+  MIN_WINDOW_WIDTH,
+  RELEASE_NOTES,
+  SECTION_LABELS,
+  WINDOW_HEIGHT
+} from '../../shared/defaults'
 import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
 import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
+import { ResizeHandles } from './components/ResizeHandles'
 import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
 import { WhatsNewModal } from './components/WhatsNewModal'
@@ -34,7 +47,17 @@ const SECTION_ICONS: Record<WidgetSection, LucideIcon> = {
   horoscope: Sparkles
 }
 
+function detectDetachedSection(): WidgetSection | null {
+  if (typeof window === 'undefined') return null
+  const raw = new URLSearchParams(window.location.search).get('section')
+  if (raw && (WIDGET_SECTIONS as readonly string[]).includes(raw)) {
+    return raw as WidgetSection
+  }
+  return null
+}
+
 export default function App(): JSX.Element {
+  const [detachedSection] = useState<WidgetSection | null>(() => detectDetachedSection())
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [horoscopeOpen, setHoroscopeOpen] = useState(false)
@@ -54,6 +77,8 @@ export default function App(): JSX.Element {
   const dockRef = useRef<HTMLDivElement>(null)
   const footerRef = useRef<HTMLElement>(null)
   const lastSentHeightRef = useRef<number | null>(null)
+  const lastSentForceRef = useRef<boolean | null>(null)
+  const isResizingRef = useRef(false)
 
   useEffect(() => {
     if (!hasBridge) return
@@ -64,7 +89,7 @@ export default function App(): JSX.Element {
       .then((value) => {
         if (!alive) return
         setSettings(value)
-        if (value.seenAppVersion !== RELEASE_NOTES.version) {
+        if (!detachedSection && value.seenAppVersion !== RELEASE_NOTES.version) {
           setWhatsNewOpen(true)
           void window.widgetApi.settings
             .save({ seenAppVersion: RELEASE_NOTES.version })
@@ -83,15 +108,27 @@ export default function App(): JSX.Element {
     return () => {
       alive = false
     }
-  }, [reloadToken])
+  }, [detachedSection, reloadToken])
 
   useEffect(() => {
     if (!hasBridge) return
-    return window.widgetApi.events.onOpenSettings(() => setSettingsOpen(true))
+    return window.widgetApi.settings.onChange((next) => {
+      setSettings(next)
+    })
   }, [])
 
   useEffect(() => {
-    if (!hasBridge) return
+    const accent = previewAccent ?? settings?.accentTheme ?? 'cyan'
+    document.documentElement.dataset.accent = accent
+  }, [previewAccent, settings?.accentTheme])
+
+  useEffect(() => {
+    if (!hasBridge || detachedSection) return
+    return window.widgetApi.events.onOpenSettings(() => setSettingsOpen(true))
+  }, [detachedSection])
+
+  useEffect(() => {
+    if (!hasBridge || detachedSection) return
     let alive = true
     const timer = window.setTimeout(() => {
       void window.widgetApi.app
@@ -105,11 +142,15 @@ export default function App(): JSX.Element {
       alive = false
       window.clearTimeout(timer)
     }
-  }, [])
+  }, [detachedSection])
 
   const openSettings = useCallback(() => {
+    if (detachedSection) {
+      void window.widgetApi.window.openSettings()
+      return
+    }
     if (settings) setSettingsOpen(true)
-  }, [settings])
+  }, [detachedSection, settings])
 
   const onSaved = useCallback((next: Settings) => {
     setSettings(next)
@@ -187,6 +228,24 @@ export default function App(): JSX.Element {
     [settings]
   )
 
+  const detachSection = useCallback(async (section: WidgetSection) => {
+    try {
+      const saved = await window.widgetApi.window.detachSection(section)
+      setSettings(saved)
+    } catch (error) {
+      console.warn('Failed to detach widget section:', error)
+    }
+  }, [])
+
+  const attachSection = useCallback(async (section: WidgetSection) => {
+    try {
+      const saved = await window.widgetApi.window.attachSection(section)
+      setSettings(saved)
+    } catch (error) {
+      console.warn('Failed to attach widget section:', error)
+    }
+  }, [])
+
   const reorderSections = useCallback(
     async (from: WidgetSection, to: WidgetSection) => {
       if (!settings || from === to) return
@@ -205,10 +264,11 @@ export default function App(): JSX.Element {
   )
 
   const measureAndResize = useCallback(() => {
-    if (!hasBridge) return
+    if (!hasBridge || isResizingRef.current) return
+    const force = settingsOpen || horoscopeOpen || whatsNewOpen
     let targetHeight: number
-    if (settingsOpen || horoscopeOpen || whatsNewOpen) {
-      targetHeight = WINDOW_HEIGHT
+    if (force) {
+      targetHeight = detachedSection ? 560 : WINDOW_HEIGHT
     } else {
       const content = contentRef.current
       const main = mainRef.current
@@ -225,14 +285,16 @@ export default function App(): JSX.Element {
         padding
     }
     if (
+      lastSentForceRef.current === force &&
       lastSentHeightRef.current !== null &&
       Math.abs(lastSentHeightRef.current - targetHeight) < 2
     ) {
       return
     }
+    lastSentForceRef.current = force
     lastSentHeightRef.current = targetHeight
-    void window.widgetApi.window.setContentHeight(targetHeight)
-  }, [horoscopeOpen, settingsOpen, whatsNewOpen])
+    void window.widgetApi.window.setContentHeight(targetHeight, force)
+  }, [detachedSection, horoscopeOpen, settingsOpen, whatsNewOpen])
 
   useLayoutEffect(() => {
     if (!settings || !hasBridge) return
@@ -309,15 +371,20 @@ export default function App(): JSX.Element {
     )
   }
 
-  const hiddenSections = settings.hiddenSections ?? []
-  const sectionOrder = (settings.sectionOrder ?? [...WIDGET_SECTIONS]).filter((section) =>
-    WIDGET_SECTIONS.includes(section)
-  )
-  const visibleSections = sectionOrder.filter((section) => !hiddenSections.includes(section))
-  const hiddenOrder = sectionOrder.filter((section) => hiddenSections.includes(section))
-  const allSectionsHidden = visibleSections.length === 0
+  const activeAccent = previewAccent ?? settings.accentTheme ?? 'cyan'
 
-  const renderSection = (section: WidgetSection): JSX.Element | null => {
+  const renderSection = (section: WidgetSection, isDetachedWindow = false): JSX.Element | null => {
+    const commonProps = isDetachedWindow
+      ? {
+          detached: true,
+          onAttach: () => void attachSection(section)
+        }
+      : {
+          detached: false,
+          onDetach: () => void detachSection(section),
+          onHide: () => void hideSection(section)
+        }
+
     switch (section) {
       case 'messengers':
         return (
@@ -327,7 +394,7 @@ export default function App(): JSX.Element {
             hiddenMessengers={settings.hiddenMessengers}
             onToggleView={() => void toggleMessengerView()}
             onOpenSettings={openSettings}
-            onHide={() => void hideSection('messengers')}
+            {...commonProps}
           />
         )
       case 'news':
@@ -337,23 +404,18 @@ export default function App(): JSX.Element {
             limit={settings.newsLimit}
             refreshSec={settings.newsRefreshSec}
             priorities={settings.newsFeedPriorities}
-            onHide={() => void hideSection('news')}
+            {...commonProps}
           />
         )
       case 'weather':
-        return (
-          <WeatherWidget
-            location={settings.weatherLocation}
-            onHide={() => void hideSection('weather')}
-          />
-        )
+        return <WeatherWidget location={settings.weatherLocation} {...commonProps} />
       case 'horoscope':
         return (
           <HoroscopeWidget
             sign={settings.zodiacSign}
             onSelectSign={changeZodiacSign}
             onModalChange={setHoroscopeOpen}
-            onHide={() => void hideSection('horoscope')}
+            {...commonProps}
           />
         )
       default:
@@ -361,10 +423,62 @@ export default function App(): JSX.Element {
     }
   }
 
+  if (detachedSection) {
+    return (
+      <div
+        className="widget-shell"
+        data-accent={activeAccent}
+        onMouseEnter={() => {
+          void window.widgetApi.window.setHoverOpacity(true)
+        }}
+        onMouseLeave={() => {
+          void window.widgetApi.window.setHoverOpacity(false)
+        }}
+      >
+        <ResizeHandles
+          minWidth={MIN_DETACHED_WIDTH}
+          maxWidth={MAX_WINDOW_WIDTH}
+          minHeight={MIN_DETACHED_HEIGHT}
+          maxHeight={MAX_WINDOW_HEIGHT}
+          onResizeStateChange={(resizing) => {
+            isResizingRef.current = resizing
+          }}
+        />
+        <div
+          ref={headerRef}
+          className="drag-region relative z-10 flex h-3.5 shrink-0 cursor-grab items-center justify-center pt-1"
+          title={`Перетащите окно «${SECTION_LABELS[detachedSection]}»`}
+        >
+          <span className="h-1 w-9 rounded-full bg-white/15" />
+        </div>
+        <main
+          ref={mainRef}
+          className="widget-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-2.5 pb-2.5 pt-0.5"
+        >
+          <div ref={contentRef}>{renderSection(detachedSection, true)}</div>
+        </main>
+      </div>
+    )
+  }
+
+  const hiddenSections = settings.hiddenSections ?? []
+  const sectionOrder = (settings.sectionOrder ?? [...WIDGET_SECTIONS]).filter((section) =>
+    WIDGET_SECTIONS.includes(section)
+  )
+  const detachedOrder = sectionOrder.filter(
+    (section) =>
+      !hiddenSections.includes(section) && Boolean(settings.detachedWindows?.[section]?.detached)
+  )
+  const visibleSections = sectionOrder.filter(
+    (section) => !hiddenSections.includes(section) && !detachedOrder.includes(section)
+  )
+  const hiddenOrder = sectionOrder.filter((section) => hiddenSections.includes(section))
+  const noInlineSections = visibleSections.length === 0
+
   return (
     <div
       className="widget-shell"
-      data-accent={previewAccent ?? settings.accentTheme ?? 'cyan'}
+      data-accent={activeAccent}
       onMouseEnter={() => {
         void window.widgetApi.window.setHoverOpacity(true)
       }}
@@ -372,6 +486,15 @@ export default function App(): JSX.Element {
         void window.widgetApi.window.setHoverOpacity(false)
       }}
     >
+      <ResizeHandles
+        minWidth={MIN_WINDOW_WIDTH}
+        maxWidth={MAX_WINDOW_WIDTH}
+        minHeight={MIN_WINDOW_HEIGHT}
+        maxHeight={MAX_WINDOW_HEIGHT}
+        onResizeStateChange={(resizing) => {
+          isResizingRef.current = resizing
+        }}
+      />
       <div ref={headerRef} className="relative z-10 shrink-0">
         <Header
           alwaysOnTop={settings.alwaysOnTop}
@@ -492,51 +615,106 @@ export default function App(): JSX.Element {
               >
                 <GripVertical size={9} />
               </span>
-              {renderSection(section)}
+              {renderSection(section, false)}
             </div>
           ))}
 
-          {allSectionsHidden ? (
-            <section className="glass-card flex min-h-[220px] flex-col items-center justify-center px-5 text-center">
-              <p className="text-[12px] font-medium text-slate-200">Все блоки скрыты</p>
-              <p className="mt-1.5 max-w-[260px] text-[10px] leading-relaxed text-slate-500">
-                Верните блоки иконками внизу или в настройках.
-              </p>
-              <button
-                type="button"
-                onClick={openSettings}
-                className="mt-3 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-1.5 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
-              >
-                Настроить блоки
-              </button>
+          {noInlineSections ? (
+            <section className="glass-card flex min-h-[190px] flex-col items-center justify-center px-5 py-4 text-center">
+              {detachedOrder.length > 0 ? (
+                <>
+                  <p className="text-[12px] font-medium text-slate-200">
+                    Все активные блоки вынесены в отдельные окна
+                  </p>
+                  <p className="mt-1.5 max-w-[260px] text-[10px] leading-relaxed text-slate-400">
+                    Нажмите на блок ниже, чтобы вернуть его обратно в основное окно.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                    {detachedOrder.map((section) => (
+                      <button
+                        key={section}
+                        type="button"
+                        onClick={() => void attachSection(section)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/20"
+                      >
+                        <CornerDownLeft size={10} />
+                        {SECTION_LABELS[section]}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-[12px] font-medium text-slate-200">Все блоки скрыты</p>
+                  <p className="mt-1.5 max-w-[260px] text-[10px] leading-relaxed text-slate-500">
+                    Верните блоки иконками внизу или в настройках.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openSettings}
+                    className="mt-3 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-1.5 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
+                  >
+                    Настроить блоки
+                  </button>
+                </>
+              )}
             </section>
           ) : null}
         </div>
       </main>
 
-      {hiddenOrder.length > 0 ? (
+      {detachedOrder.length > 0 || hiddenOrder.length > 0 ? (
         <div
           ref={dockRef}
-          className="relative z-10 flex h-7 shrink-0 items-center gap-1.5 border-t border-white/[0.045] px-4"
+          className="relative z-10 flex h-7 shrink-0 items-center justify-between gap-2 border-t border-white/[0.045] px-4"
         >
-          <span className="mr-1 text-[9px] uppercase tracking-[0.12em] text-slate-500">
-            скрыто
-          </span>
-          {hiddenOrder.map((section) => {
-            const Icon = SECTION_ICONS[section]
-            return (
-              <button
-                key={section}
-                type="button"
-                onClick={() => void showSection(section)}
-                title={`Показать: ${SECTION_LABELS[section]}`}
-                aria-label={`Показать блок ${SECTION_LABELS[section]}`}
-                className="flex size-5 items-center justify-center rounded-md border border-white/[0.07] bg-white/[0.025] text-slate-400 transition hover:border-cyan-300/25 hover:bg-cyan-300/[0.08] hover:text-cyan-200"
-              >
-                <Icon size={11} />
-              </button>
-            )
-          })}
+          {detachedOrder.length > 0 ? (
+            <div className="flex items-center gap-1.5">
+              <span className="mr-0.5 text-[9px] uppercase tracking-[0.12em] text-cyan-300/70">
+                в окне
+              </span>
+              {detachedOrder.map((section) => {
+                const Icon = SECTION_ICONS[section]
+                return (
+                  <button
+                    key={section}
+                    type="button"
+                    onClick={() => void attachSection(section)}
+                    title={`Вернуть в основное окно: ${SECTION_LABELS[section]}`}
+                    aria-label={`Вернуть блок ${SECTION_LABELS[section]} в основное окно`}
+                    className="flex size-5 items-center justify-center rounded-md border border-cyan-300/25 bg-cyan-300/[0.08] text-cyan-200 transition hover:border-cyan-300/45 hover:bg-cyan-300/[0.18] hover:text-white"
+                  >
+                    <Icon size={11} />
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <span />
+          )}
+
+          {hiddenOrder.length > 0 ? (
+            <div className="flex items-center gap-1.5">
+              <span className="mr-0.5 text-[9px] uppercase tracking-[0.12em] text-slate-500">
+                скрыто
+              </span>
+              {hiddenOrder.map((section) => {
+                const Icon = SECTION_ICONS[section]
+                return (
+                  <button
+                    key={section}
+                    type="button"
+                    onClick={() => void showSection(section)}
+                    title={`Показать: ${SECTION_LABELS[section]}`}
+                    aria-label={`Показать блок ${SECTION_LABELS[section]}`}
+                    className="flex size-5 items-center justify-center rounded-md border border-white/[0.07] bg-white/[0.025] text-slate-400 transition hover:border-cyan-300/25 hover:bg-cyan-300/[0.08] hover:text-cyan-200"
+                  >
+                    <Icon size={11} />
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

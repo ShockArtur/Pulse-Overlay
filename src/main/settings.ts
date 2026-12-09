@@ -14,20 +14,29 @@ import {
 import type {
   AccentTheme,
   Corner,
+  DetachedWindowConfig,
   MessengerSource,
   MessengerView,
   NewsPriority,
   Settings,
   WebServiceId,
   WidgetSection,
+  WindowBounds,
   ZodiacSign
 } from '../shared/types'
 import {
   createDefaultSettings,
   DEFAULT_NEWS_REFRESH_SEC,
   MAX_NEWS_LIMIT,
+  MAX_WINDOW_HEIGHT,
+  MAX_WINDOW_WIDTH,
+  MIN_DETACHED_HEIGHT,
+  MIN_DETACHED_WIDTH,
   MIN_NEWS_LIMIT,
-  NEWS_REFRESH_OPTIONS_SEC
+  MIN_WINDOW_HEIGHT,
+  MIN_WINDOW_WIDTH,
+  NEWS_REFRESH_OPTIONS_SEC,
+  WINDOW_WIDTH
 } from '../shared/defaults'
 import { normalizeWeatherLocation } from './weather'
 
@@ -76,6 +85,90 @@ function normalizeWindowPosition(
     return { x: Math.round(candidate.x), y: Math.round(candidate.y) }
   }
   return fallback ?? null
+}
+
+function clampInt(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value)))
+}
+
+function normalizeWindowWidth(value: unknown, fallback?: number): number {
+  const base = typeof fallback === 'number' && Number.isFinite(fallback) ? fallback : WINDOW_WIDTH
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return clampInt(value, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH)
+  }
+  return clampInt(base, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH)
+}
+
+function normalizeWindowHeight(
+  hasKey: boolean,
+  value: unknown,
+  fallback?: number | null
+): number | null {
+  if (!hasKey) {
+    return typeof fallback === 'number' && Number.isFinite(fallback)
+      ? clampInt(fallback, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
+      : null
+  }
+  if (value === null) return null
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return clampInt(value, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
+  }
+  return typeof fallback === 'number' && Number.isFinite(fallback)
+    ? clampInt(fallback, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
+    : null
+}
+
+function normalizeDetachedBounds(value: unknown): WindowBounds | null {
+  if (value === null || !value || typeof value !== 'object') return null
+  const candidate = value as Record<string, unknown>
+  if (
+    typeof candidate.x === 'number' &&
+    typeof candidate.y === 'number' &&
+    typeof candidate.width === 'number' &&
+    typeof candidate.height === 'number' &&
+    Number.isFinite(candidate.x) &&
+    Number.isFinite(candidate.y) &&
+    Number.isFinite(candidate.width) &&
+    Number.isFinite(candidate.height)
+  ) {
+    return {
+      x: Math.round(candidate.x),
+      y: Math.round(candidate.y),
+      width: clampInt(candidate.width, MIN_DETACHED_WIDTH, MAX_WINDOW_WIDTH),
+      height: clampInt(candidate.height, MIN_DETACHED_HEIGHT, MAX_WINDOW_HEIGHT)
+    }
+  }
+  return null
+}
+
+function normalizeDetachedWindows(
+  hasKey: boolean,
+  input: unknown,
+  fallback?: Settings['detachedWindows']
+): NonNullable<Settings['detachedWindows']> {
+  const source = hasKey
+    ? input && typeof input === 'object' && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {}
+    : (fallback ?? {})
+
+  const result: Partial<Record<WidgetSection, DetachedWindowConfig>> = {}
+  for (const section of WIDGET_SECTIONS) {
+    const raw = (source as Record<string, unknown>)[section]
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const item = raw as Record<string, unknown>
+    const detached = typeof item.detached === 'boolean' ? item.detached : false
+    const bounds = normalizeDetachedBounds(item.bounds)
+    const manualHeight = typeof item.manualHeight === 'boolean' ? item.manualHeight : false
+    if (detached || bounds) {
+      result[section] = {
+        detached,
+        bounds,
+        manualHeight
+      }
+    }
+  }
+  return result
 }
 
 function normalizeFeedPriorities(
@@ -142,6 +235,17 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
       typeof candidate.alwaysOnTop === 'boolean' ? candidate.alwaysOnTop : base.alwaysOnTop,
     corner: isOneOf(CORNERS, candidate.corner) ? (candidate.corner as Corner) : base.corner,
     windowPosition: normalizeWindowPosition(candidate.windowPosition, base.windowPosition),
+    windowWidth: normalizeWindowWidth(candidate.windowWidth, base.windowWidth),
+    windowHeight: normalizeWindowHeight(
+      'windowHeight' in candidate,
+      candidate.windowHeight,
+      base.windowHeight
+    ),
+    detachedWindows: normalizeDetachedWindows(
+      'detachedWindows' in candidate,
+      candidate.detachedWindows,
+      base.detachedWindows
+    ),
     messengerSource: isOneOf(MESSENGER_SOURCES, candidate.messengerSource)
       ? (candidate.messengerSource as MessengerSource)
       : base.messengerSource,

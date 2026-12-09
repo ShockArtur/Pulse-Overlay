@@ -109,6 +109,20 @@ export interface WebSessionState {
   lastNotificationAt: string | null
 }
 
+export interface WindowBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface DetachedWindowConfig {
+  detached: boolean
+  bounds?: WindowBounds | null
+  /** True once the user manually resized this detached window's height. */
+  manualHeight?: boolean
+}
+
 export interface Settings {
   /** HTTP(S) RSS/Atom feeds or public Telegram channels, one URL per entry. */
   rssFeeds: string[]
@@ -128,6 +142,12 @@ export interface Settings {
   corner: Corner
   /** Last dragged window coordinates, restored on launch if visible. */
   windowPosition?: { x: number; y: number } | null
+  /** Main window width in DIP (clamped to MIN_WINDOW_WIDTH..MAX_WINDOW_WIDTH). */
+  windowWidth?: number
+  /** Main window fixed height in DIP, or null for automatic content-fitted height. */
+  windowHeight?: number | null
+  /** Per-section configuration for blocks popped out into standalone overlay windows. */
+  detachedWindows?: Partial<Record<WidgetSection, DetachedWindowConfig>>
   /** Where the messenger block gets its data from. */
   messengerSource: MessengerSource
   /** Display layout for messengers: per-service tabs or unified feed. */
@@ -212,6 +232,7 @@ export interface WidgetApi {
     get: () => Promise<Settings>
     save: (patch: Partial<Settings>) => Promise<Settings>
     reset: () => Promise<Settings>
+    onChange: (callback: (settings: Settings) => void) => () => void
   }
   news: {
     fetch: (
@@ -231,7 +252,22 @@ export interface WidgetApi {
     hide: () => Promise<void>
     resetPosition: (corner: Corner) => Promise<void>
     /** Resize the widget to the measured content height (clamped in main). */
-    setContentHeight: (height: number) => Promise<void>
+    setContentHeight: (height: number, force?: boolean) => Promise<void>
+    /** Get current window bounds for interactive edge/corner resizing. */
+    getBounds: () => Promise<WindowBounds>
+    /** Update current window bounds during or at the end of interactive resizing. */
+    setBounds: (
+      bounds: WindowBounds,
+      options?: { commit?: boolean; manualHeight?: boolean }
+    ) => Promise<WindowBounds>
+    /** Explicitly set main window width and fixed/auto height from Settings. */
+    setSize: (width: number, height: number | null) => Promise<Settings>
+    /** Pop a widget section out into its own standalone overlay window. */
+    detachSection: (section: WidgetSection) => Promise<Settings>
+    /** Return a detached widget section back into the main overlay window. */
+    attachSection: (section: WidgetSection) => Promise<Settings>
+    /** Show the main overlay window and open the settings modal. */
+    openSettings: () => Promise<void>
     /** While hovering, the widget becomes fully opaque; false restores settings.opacity. */
     setHoverOpacity: (hovered: boolean) => Promise<void>
     /** Temporarily preview window opacity while dragging the slider; null restores normal mode. */

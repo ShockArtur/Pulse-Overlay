@@ -20,7 +20,10 @@ interface NewsWidgetProps {
   limit: number
   refreshSec: number
   priorities?: Record<string, NewsPriority>
-  onHide: () => void
+  detached?: boolean
+  onDetach?: () => void
+  onAttach?: () => void
+  onHide?: () => void
 }
 
 export function NewsWidget({
@@ -28,6 +31,9 @@ export function NewsWidget({
   limit,
   refreshSec,
   priorities,
+  detached = false,
+  onDetach,
+  onAttach,
   onHide
 }: NewsWidgetProps): JSX.Element {
   const { items, totalCount, loading, refreshing, error, fetchedAt, refresh } = useNews(
@@ -101,7 +107,10 @@ export function NewsWidget({
         onRefresh={refresh}
         refreshing={refreshing || loading}
         refreshTitle="Обновить новости"
-        onHide={onHide}
+        detached={detached}
+        onDetach={onDetach}
+        onAttach={onAttach}
+        onHide={detached ? undefined : onHide}
         hideTitle="Скрыть блок «Новости»"
       />
 

@@ -51,7 +51,10 @@ interface MessengerWidgetProps {
   hiddenMessengers?: WebServiceId[]
   onToggleView?: () => void
   onOpenSettings: () => void
-  onHide: () => void
+  detached?: boolean
+  onDetach?: () => void
+  onAttach?: () => void
+  onHide?: () => void
 }
 
 const TAB_COLLAPSE_KEY = 'pulse:messenger-tabs-collapsed'
@@ -66,6 +69,9 @@ export function MessengerWidget({
   hiddenMessengers = [],
   onToggleView,
   onOpenSettings,
+  detached = false,
+  onDetach,
+  onAttach,
   onHide
 }: MessengerWidgetProps): JSX.Element {
   const { snapshot, retry } = useMessengerFeed(source)
@@ -158,7 +164,10 @@ export function MessengerWidget({
           onRefresh={retry}
           refreshing={snapshot.connecting}
           refreshTitle="Переподключить источник"
-          onHide={onHide}
+          detached={detached}
+          onDetach={onDetach}
+          onAttach={onAttach}
+          onHide={detached ? undefined : onHide}
           hideTitle="Скрыть блок «Мессенджеры»"
         />
         <div className="flex min-h-[148px] flex-col items-center justify-center px-4 text-center">
@@ -283,7 +292,10 @@ export function MessengerWidget({
         onRefresh={retry}
         refreshing={snapshot.connecting}
         refreshTitle="Переподключить источник"
-        onHide={onHide}
+        detached={detached}
+        onDetach={onDetach}
+        onAttach={onAttach}
+        onHide={detached ? undefined : onHide}
         hideTitle="Скрыть блок «Мессенджеры»"
       />
 

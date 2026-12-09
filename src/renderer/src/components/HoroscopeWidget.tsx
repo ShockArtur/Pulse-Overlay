@@ -14,13 +14,19 @@ interface HoroscopeWidgetProps {
   sign: ZodiacSign
   onSelectSign: (sign: ZodiacSign) => Promise<void>
   onModalChange?: (open: boolean) => void
-  onHide: () => void
+  detached?: boolean
+  onDetach?: () => void
+  onAttach?: () => void
+  onHide?: () => void
 }
 
 export function HoroscopeWidget({
   sign,
   onSelectSign,
   onModalChange,
+  detached = false,
+  onDetach,
+  onAttach,
   onHide
 }: HoroscopeWidgetProps): JSX.Element {
   const { data, loading, fromCache, warning, refresh } = useHoroscope(sign)
@@ -50,7 +56,10 @@ export function HoroscopeWidget({
         onRefresh={refresh}
         refreshing={loading}
         refreshTitle="Обновить гороскоп"
-        onHide={onHide}
+        detached={detached}
+        onDetach={onDetach}
+        onAttach={onAttach}
+        onHide={detached ? undefined : onHide}
         hideTitle="Скрыть блок «Гороскоп»"
       />
 

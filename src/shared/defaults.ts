@@ -10,6 +10,15 @@ import type {
 
 export const WINDOW_WIDTH = 380
 export const WINDOW_HEIGHT = 750
+export const MIN_WINDOW_WIDTH = 300
+export const MAX_WINDOW_WIDTH = 760
+export const MIN_WINDOW_HEIGHT = 220
+export const MAX_WINDOW_HEIGHT = 1100
+
+export const DETACHED_WINDOW_WIDTH = 380
+export const DETACHED_WINDOW_HEIGHT = 320
+export const MIN_DETACHED_WIDTH = 280
+export const MIN_DETACHED_HEIGHT = 150
 
 export const HOTKEY = 'CommandOrControl+Shift+Space'
 export const HOTKEY_ALT = 'CommandOrControl+Shift+M'
@@ -137,6 +146,9 @@ export function createDefaultSettings(): Settings {
     alwaysOnTop: true,
     corner: 'top-right',
     windowPosition: null,
+    windowWidth: WINDOW_WIDTH,
+    windowHeight: null,
+    detachedWindows: {},
     messengerSource: 'demo',
     messengerView: 'tabs',
     hiddenMessengers: [],

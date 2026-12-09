@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { WebMessage, WebServiceId, WebSessionState } from '../shared/types'
 import { WEB_SERVICES } from '../shared/types'
 import { WEB_SERVICE_META } from '../shared/defaults'
-import { getMainWindow, resourcePath } from './window'
+import { broadcastToOverlayWindows, resourcePath } from './window'
 
 interface SessionRuntime {
   window: BrowserWindow
@@ -52,9 +52,7 @@ export function getWebSessionStates(): WebSessionState[] {
 }
 
 function sendUpdate(): void {
-  const mainWindow = getMainWindow()
-  if (!mainWindow || mainWindow.isDestroyed()) return
-  mainWindow.webContents.send('web-sessions:update', getWebSessionStates())
+  broadcastToOverlayWindows('web-sessions:update', getWebSessionStates())
 }
 
 function parseUnreadFromTitle(title: string): number {

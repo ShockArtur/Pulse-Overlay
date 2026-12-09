@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties, JSX } from 'react'
-import { Check, Download, Loader2, MapPin, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
+import {
+  Check,
+  CornerDownLeft,
+  Download,
+  Loader2,
+  MapPin,
+  Maximize2,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  X
+} from 'lucide-react'
 import type {
   AccentTheme,
   Corner,
@@ -28,10 +39,16 @@ import {
   DEFAULT_WEATHER_LOCATION,
   HOTKEY,
   MAX_NEWS_LIMIT,
+  MAX_WINDOW_HEIGHT,
+  MAX_WINDOW_WIDTH,
   MIN_NEWS_LIMIT,
+  MIN_WINDOW_HEIGHT,
+  MIN_WINDOW_WIDTH,
   NEWS_REFRESH_OPTIONS_SEC,
   SECTION_LABELS,
   WEB_SERVICE_META,
+  WINDOW_HEIGHT,
+  WINDOW_WIDTH,
   ZODIAC_META
 } from '../../../shared/defaults'
 import { formatHotkey, formatIpcError, formatRefreshInterval } from '../utils/format'
@@ -119,6 +136,14 @@ export function SettingsModal({
   const [updateResult, setUpdateResult] = useState<UpdateInfo | null>(null)
   const [updateInstalling, setUpdateInstalling] = useState(false)
   const [updateError, setUpdateError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setDraft((prev) => ({
+      ...prev,
+      windowWidth: settings.windowWidth,
+      windowHeight: settings.windowHeight
+    }))
+  }, [settings.windowWidth, settings.windowHeight])
 
   useEffect(() => {
     return () => {
@@ -213,6 +238,11 @@ export function SettingsModal({
     .map((line) => line.trim())
     .filter(Boolean).length
   const opacityProgress = `${((draft.opacity - 0.55) / 0.45) * 100}%`
+  const draftWidth = draft.windowWidth ?? WINDOW_WIDTH
+  const widthProgress = `${((draftWidth - MIN_WINDOW_WIDTH) / (MAX_WINDOW_WIDTH - MIN_WINDOW_WIDTH)) * 100}%`
+  const draftHeight = draft.windowHeight ?? null
+  const effectiveHeight = draftHeight ?? WINDOW_HEIGHT
+  const heightProgress = `${((effectiveHeight - MIN_WINDOW_HEIGHT) / (MAX_WINDOW_HEIGHT - MIN_WINDOW_HEIGHT)) * 100}%`
   const newsLimit = draft.newsLimit ?? DEFAULT_NEWS_LIMIT
   const newsLimitProgress = `${((newsLimit - MIN_NEWS_LIMIT) / (MAX_NEWS_LIMIT - MIN_NEWS_LIMIT)) * 100}%`
   const newsRefreshSec = draft.newsRefreshSec ?? DEFAULT_NEWS_REFRESH_SEC
@@ -228,11 +258,39 @@ export function SettingsModal({
   const weatherLocation = draft.weatherLocation ?? DEFAULT_WEATHER_LOCATION
 
   const toggleSection = (section: WidgetSection): void => {
+    const willHide = !hiddenSections.includes(section)
+    const prevDetached = draft.detachedWindows?.[section]
     setDraft({
       ...draft,
-      hiddenSections: hiddenSections.includes(section)
+      hiddenSections: willHide
+        ? [...hiddenSections, section]
+        : hiddenSections.filter((value) => value !== section),
+      detachedWindows:
+        willHide && prevDetached?.detached
+          ? {
+              ...(draft.detachedWindows ?? {}),
+              [section]: { ...prevDetached, detached: false }
+            }
+          : draft.detachedWindows
+    })
+  }
+
+  const toggleDetachSection = (section: WidgetSection): void => {
+    const prev = draft.detachedWindows?.[section]
+    const nextDetached = !prev?.detached
+    setDraft({
+      ...draft,
+      hiddenSections: nextDetached
         ? hiddenSections.filter((value) => value !== section)
-        : [...hiddenSections, section]
+        : hiddenSections,
+      detachedWindows: {
+        ...(draft.detachedWindows ?? {}),
+        [section]: {
+          detached: nextDetached,
+          bounds: prev?.bounds ?? null,
+          manualHeight: prev?.manualHeight ?? false
+        }
+      }
     })
   }
 
@@ -316,6 +374,9 @@ export function SettingsModal({
         accentTheme: draft.accentTheme,
         alwaysOnTop: draft.alwaysOnTop,
         corner: draft.corner,
+        windowWidth: draft.windowWidth ?? WINDOW_WIDTH,
+        windowHeight: draft.windowHeight ?? null,
+        detachedWindows: draft.detachedWindows,
         messengerSource: draft.messengerSource,
         messengerView: draft.messengerView,
         hiddenMessengers: draft.hiddenMessengers,
@@ -484,6 +545,83 @@ export function SettingsModal({
               </p>
             </div>
 
+            <div className="glass-inset mt-2 space-y-2.5 rounded-xl px-3 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-medium text-slate-300">Размер окна</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraft({ ...draft, windowWidth: WINDOW_WIDTH, windowHeight: null })
+                  }
+                  disabled={draftWidth === WINDOW_WIDTH && draftHeight === null}
+                  className="text-[8.5px] text-cyan-300/75 transition hover:text-cyan-200 disabled:text-slate-600"
+                >
+                  Сбросить (Авто)
+                </button>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="window-width-range" className="text-[9.5px] text-slate-400">
+                    Ширина
+                  </label>
+                  <span className="font-mono text-[9.5px] tabular-nums text-cyan-200/80">
+                    {draftWidth} px
+                  </span>
+                </div>
+                <input
+                  id="window-width-range"
+                  type="range"
+                  min={MIN_WINDOW_WIDTH}
+                  max={MAX_WINDOW_WIDTH}
+                  step={4}
+                  value={draftWidth}
+                  onChange={(event) =>
+                    setDraft({ ...draft, windowWidth: Number(event.target.value) })
+                  }
+                  className="mt-1.5 w-full"
+                  style={{ '--range-progress': widthProgress } as CSSProperties}
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="window-height-range" className="text-[9.5px] text-slate-400">
+                    Высота
+                  </label>
+                  <span className="flex items-center gap-1.5 font-mono text-[9.5px] tabular-nums text-cyan-200/80">
+                    {draftHeight === null ? 'Авто (по контенту)' : `${draftHeight} px`}
+                    {draftHeight !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => setDraft({ ...draft, windowHeight: null })}
+                        className="rounded border border-cyan-300/20 bg-cyan-300/10 px-1 py-px font-sans text-[8px] text-cyan-100 transition hover:bg-cyan-300/20"
+                      >
+                        Авто
+                      </button>
+                    ) : null}
+                  </span>
+                </div>
+                <input
+                  id="window-height-range"
+                  type="range"
+                  min={MIN_WINDOW_HEIGHT}
+                  max={MAX_WINDOW_HEIGHT}
+                  step={10}
+                  value={effectiveHeight}
+                  onChange={(event) =>
+                    setDraft({ ...draft, windowHeight: Number(event.target.value) })
+                  }
+                  className="mt-1.5 w-full"
+                  style={{ '--range-progress': heightProgress } as CSSProperties}
+                />
+              </div>
+
+              <p className="text-[8.5px] leading-snug text-slate-600">
+                Основное и вынесенные окна также можно растягивать мышью за любой край или угол.
+              </p>
+            </div>
+
             <div className="mt-2 flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/15 px-3 py-2.5">
               <div>
                 <p className="text-[10.5px] text-slate-300">Поверх всех окон</p>
@@ -609,37 +747,69 @@ export function SettingsModal({
             <div className="grid grid-cols-2 gap-1.5">
               {WIDGET_SECTIONS.map((section) => {
                 const hidden = hiddenSections.includes(section)
+                const detached = !hidden && Boolean(draft.detachedWindows?.[section]?.detached)
                 return (
-                  <button
+                  <div
                     key={section}
-                    type="button"
-                    onClick={() => toggleSection(section)}
-                    aria-pressed={!hidden}
-                    className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-2 text-left transition ${
+                    className={`flex min-w-0 items-center justify-between gap-1 rounded-lg border px-2 py-1.5 transition ${
                       hidden
                         ? 'border-white/[0.06] bg-white/[0.015] text-slate-600'
-                        : 'border-emerald-300/15 bg-emerald-300/[0.045] text-slate-300'
+                        : detached
+                          ? 'border-cyan-300/25 bg-cyan-300/[0.06] text-slate-200'
+                          : 'border-emerald-300/15 bg-emerald-300/[0.045] text-slate-300'
                     }`}
                   >
-                    <span
-                      className={`size-1.5 shrink-0 rounded-full ${
-                        hidden ? 'bg-slate-700' : 'bg-emerald-300/80'
+                    <button
+                      type="button"
+                      onClick={() => toggleSection(section)}
+                      aria-pressed={!hidden}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      <span
+                        className={`size-1.5 shrink-0 rounded-full ${
+                          hidden
+                            ? 'bg-slate-700'
+                            : detached
+                              ? 'bg-cyan-300/90'
+                              : 'bg-emerald-300/80'
+                        }`}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[9.5px]">
+                          {SECTION_LABELS[section]}
+                        </span>
+                        <span className="block text-[8px] text-slate-500">
+                          {hidden ? 'скрыт' : detached ? 'в отд. окне' : 'виден'}
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleDetachSection(section)}
+                      title={
+                        detached
+                          ? `Вернуть «${SECTION_LABELS[section]}» в основное окно`
+                          : `Вынести «${SECTION_LABELS[section]}» в отдельное окно`
+                      }
+                      aria-label={
+                        detached
+                          ? `Вернуть ${SECTION_LABELS[section]} в основное окно`
+                          : `Вынести ${SECTION_LABELS[section]} в отдельное окно`
+                      }
+                      className={`flex size-6 shrink-0 items-center justify-center rounded-md transition ${
+                        detached
+                          ? 'bg-cyan-300/15 text-cyan-200 hover:bg-cyan-300/25'
+                          : 'text-slate-500 hover:bg-white/[0.06] hover:text-cyan-200'
                       }`}
-                    />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[9.5px]">
-                        {SECTION_LABELS[section]}
-                      </span>
-                      <span className="block text-[8px] text-slate-600">
-                        {hidden ? 'скрыт' : 'виден'}
-                      </span>
-                    </span>
-                  </button>
+                    >
+                      {detached ? <CornerDownLeft size={11} /> : <Maximize2 size={11} />}
+                    </button>
+                  </div>
                 )
               })}
             </div>
             <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
-              Скрытые блоки убираются с главного экрана; вернуть их можно здесь или иконками внизу.
+              Кнопка справа на плитке или в заголовке блока выносит его в отдельное независимое окно.
               Порядок блоков меняется перетаскиванием карточек.
             </p>
             <p className="mt-2 text-[9.5px] leading-snug text-slate-400">

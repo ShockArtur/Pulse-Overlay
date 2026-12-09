@@ -5,7 +5,13 @@ const api: WidgetApi = {
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     save: (patch) => ipcRenderer.invoke('settings:save', patch),
-    reset: () => ipcRenderer.invoke('settings:reset')
+    reset: () => ipcRenderer.invoke('settings:reset'),
+    onChange: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, next: Parameters<typeof callback>[0]) =>
+        callback(next)
+      ipcRenderer.on('settings:updated', listener)
+      return () => ipcRenderer.removeListener('settings:updated', listener)
+    }
   },
   news: {
     fetch: (feeds, limit, priorities) => ipcRenderer.invoke('news:fetch', feeds, limit, priorities)
@@ -20,7 +26,14 @@ const api: WidgetApi = {
   window: {
     hide: () => ipcRenderer.invoke('window:hide'),
     resetPosition: (corner) => ipcRenderer.invoke('window:reset-position', corner),
-    setContentHeight: (height) => ipcRenderer.invoke('window:set-content-height', height),
+    setContentHeight: (height, force) =>
+      ipcRenderer.invoke('window:set-content-height', height, force),
+    getBounds: () => ipcRenderer.invoke('window:get-bounds'),
+    setBounds: (bounds, options) => ipcRenderer.invoke('window:set-bounds', bounds, options),
+    setSize: (width, height) => ipcRenderer.invoke('window:set-size', width, height),
+    detachSection: (section) => ipcRenderer.invoke('window:detach-section', section),
+    attachSection: (section) => ipcRenderer.invoke('window:attach-section', section),
+    openSettings: () => ipcRenderer.invoke('window:open-settings'),
     setHoverOpacity: (hovered) => ipcRenderer.invoke('window:set-hover-opacity', hovered),
     previewOpacity: (opacity) => ipcRenderer.invoke('window:preview-opacity', opacity)
   },

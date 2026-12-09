@@ -102,7 +102,8 @@ window.widgetApi = {
   settings: {
     get: async () => previewSettings,
     save: async (patch) => { previewSettings = { ...previewSettings, ...patch }; return previewSettings; },
-    reset: async () => previewSettings
+    reset: async () => previewSettings,
+    onChange: () => () => {}
   },
   news: {
     fetch: async () => ({
@@ -161,7 +162,14 @@ window.widgetApi = {
     hide: async () => {},
     resetPosition: async () => {},
     setContentHeight: async () => {},
-    setHoverOpacity: async () => {}
+    getBounds: async () => ({ x: 0, y: 0, width: 380, height: 750 }),
+    setBounds: async (b) => b,
+    setSize: async (w, h) => { previewSettings = { ...previewSettings, windowWidth: w, windowHeight: h }; return previewSettings; },
+    detachSection: async () => previewSettings,
+    attachSection: async () => previewSettings,
+    openSettings: async () => {},
+    setHoverOpacity: async () => {},
+    previewOpacity: async () => {}
   },
   app: { openExternal: async (url) => { window.open(url, '_blank', 'noopener'); }, getInfo: async () => ({ version: '0.1.0-preview', platform: 'browser', hotkey: 'CommandOrControl+Shift+Space', userDataPath: '' }) },
   events: { onOpenSettings: () => () => {} }

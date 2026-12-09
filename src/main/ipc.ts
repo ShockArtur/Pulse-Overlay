@@ -1,9 +1,9 @@
-import { app, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { CORNERS, WEB_SERVICES, ZODIAC_SIGNS } from '../shared/types'
-import type { Corner, WebServiceId, ZodiacSign } from '../shared/types'
+import { CORNERS, WEB_SERVICES, WIDGET_SECTIONS, ZODIAC_SIGNS } from '../shared/types'
+import type { Corner, WebServiceId, WidgetSection, WindowBounds, ZodiacSign } from '../shared/types'
 import { HOTKEY } from '../shared/defaults'
 import { fetchHoroscope } from './horoscope'
 import { getNotificationCapabilities } from './integrations'
@@ -18,12 +18,20 @@ import {
 } from './weather'
 import {
   applyWindowSettings,
-  getMainWindow,
+  broadcastToOverlayWindows,
+  getDetachedWindow,
+  getOverlayWindowBounds,
+  getSectionForWindow,
+  hideMainWindow,
+  isDetachedManualHeight,
   openExternalSafely,
+  openSettingsInMainWindow,
   resetWindowPosition,
   resizeWindowToContent,
+  setOverlayWindowBounds,
   setWindowHover,
-  setWindowPreviewOpacity
+  setWindowPreviewOpacity,
+  syncDetachedWindows
 } from './window'
 import {
   clearWebSessionMessages,
@@ -80,6 +88,8 @@ export function registerIpcHandlers(store: SettingsStore): void {
       : rawPatch
     const next = await store.save(patch)
     applyWindowSettings(next, before.corner !== next.corner)
+    syncDetachedWindows(next)
+    broadcastToOverlayWindows('settings:updated', next)
 
     if (next.messengerSource === 'web' && before.messengerSource !== 'web') {
       for (const id of next.enabledWebSessions) {
@@ -95,6 +105,8 @@ export function registerIpcHandlers(store: SettingsStore): void {
   handle('settings:reset', async () => {
     const next = await store.reset()
     applyWindowSettings(next, true)
+    syncDetachedWindows(next)
+    broadcastToOverlayWindows('settings:updated', next)
     return next
   })
 
@@ -140,7 +152,10 @@ export function registerIpcHandlers(store: SettingsStore): void {
     const id = rawService as WebServiceId
     await openWebSession(id)
     if (!store.get().enabledWebSessions.includes(id)) {
-      await store.save({ enabledWebSessions: [...store.get().enabledWebSessions, id] })
+      const next = await store.save({
+        enabledWebSessions: [...store.get().enabledWebSessions, id]
+      })
+      broadcastToOverlayWindows('settings:updated', next)
     }
   })
 
@@ -157,13 +172,14 @@ export function registerIpcHandlers(store: SettingsStore): void {
     }
     const id = rawService as WebServiceId
     await logoutWebSession(id)
-    await store.save({
+    const next = await store.save({
       enabledWebSessions: store.get().enabledWebSessions.filter((value) => value !== id)
     })
+    broadcastToOverlayWindows('settings:updated', next)
   })
 
   handle('window:hide', () => {
-    getMainWindow()?.hide()
+    hideMainWindow()
   })
 
   handle('window:reset-position', async (_event, rawCorner) => {
@@ -172,19 +188,183 @@ export function registerIpcHandlers(store: SettingsStore): void {
     }
     const corner = rawCorner as Corner
     resetWindowPosition(corner)
-    await store.save({ corner, windowPosition: null })
+    const next = await store.save({ corner, windowPosition: null })
+    broadcastToOverlayWindows('settings:updated', next)
   })
 
-  handle('window:set-content-height', (_event, rawHeight) => {
+  handle('window:set-content-height', (event, rawHeight, rawForce) => {
     if (typeof rawHeight !== 'number' || !Number.isFinite(rawHeight)) {
       throw new Error('Некорректная высота окна')
     }
-    resizeWindowToContent(rawHeight)
+    const senderWin = BrowserWindow.fromWebContents(event.sender)
+    resizeWindowToContent(rawHeight, senderWin, Boolean(rawForce))
   })
 
-  handle('window:set-hover-opacity', (_event, rawHovered) => {
+  handle('window:get-bounds', (event) => {
+    const senderWin = BrowserWindow.fromWebContents(event.sender)
+    return getOverlayWindowBounds(senderWin)
+  })
+
+  const boundsSaveTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+  handle('window:set-bounds', async (event, rawBounds, rawOptions) => {
+    if (!rawBounds || typeof rawBounds !== 'object') {
+      throw new Error('Некорректные границы окна')
+    }
+    const candidate = rawBounds as Record<string, unknown>
+    if (
+      typeof candidate.x !== 'number' ||
+      typeof candidate.y !== 'number' ||
+      typeof candidate.width !== 'number' ||
+      typeof candidate.height !== 'number' ||
+      !Number.isFinite(candidate.x) ||
+      !Number.isFinite(candidate.y) ||
+      !Number.isFinite(candidate.width) ||
+      !Number.isFinite(candidate.height)
+    ) {
+      throw new Error('Некорректные координаты или размеры окна')
+    }
+
+    const opts =
+      rawOptions && typeof rawOptions === 'object'
+        ? (rawOptions as { commit?: unknown; manualHeight?: unknown })
+        : {}
+    const commit = Boolean(opts.commit)
+    const manualHeight = Boolean(opts.manualHeight)
+    const senderWin = BrowserWindow.fromWebContents(event.sender)
+    const section = getSectionForWindow(senderWin)
+    const clamped = setOverlayWindowBounds(
+      senderWin,
+      {
+        x: candidate.x,
+        y: candidate.y,
+        width: candidate.width,
+        height: candidate.height
+      },
+      { manualHeight }
+    )
+
+    const persistBounds = async (bounds: WindowBounds): Promise<void> => {
+      const current = store.get()
+      if (section === null) {
+        const next = await store.save({
+          windowPosition: { x: bounds.x, y: bounds.y },
+          windowWidth: bounds.width,
+          ...(manualHeight ? { windowHeight: bounds.height } : {})
+        })
+        broadcastToOverlayWindows('settings:updated', next)
+      } else {
+        const prev = current.detachedWindows?.[section]
+        const next = await store.save({
+          detachedWindows: {
+            ...(current.detachedWindows ?? {}),
+            [section]: {
+              detached: prev?.detached ?? true,
+              bounds,
+              manualHeight: manualHeight || Boolean(prev?.manualHeight)
+            }
+          }
+        })
+        broadcastToOverlayWindows('settings:updated', next)
+      }
+    }
+
+    const key = section ?? 'main'
+    const pending = boundsSaveTimers.get(key)
+    if (pending) {
+      clearTimeout(pending)
+      boundsSaveTimers.delete(key)
+    }
+
+    if (commit) {
+      await persistBounds(clamped)
+    } else {
+      boundsSaveTimers.set(
+        key,
+        setTimeout(() => {
+          boundsSaveTimers.delete(key)
+          void persistBounds(clamped).catch((err) => {
+            console.warn('[window] persist bounds failed:', err)
+          })
+        }, 400)
+      )
+    }
+
+    return clamped
+  })
+
+  handle('window:set-size', async (_event, rawWidth, rawHeight) => {
+    if (typeof rawWidth !== 'number' || !Number.isFinite(rawWidth)) {
+      throw new Error('Некорректная ширина окна')
+    }
+    if (rawHeight !== null && (typeof rawHeight !== 'number' || !Number.isFinite(rawHeight))) {
+      throw new Error('Некорректная высота окна')
+    }
+    const next = await store.save({
+      windowWidth: rawWidth,
+      windowHeight: rawHeight
+    })
+    applyWindowSettings(next, false)
+    broadcastToOverlayWindows('settings:updated', next)
+    return next
+  })
+
+  handle('window:detach-section', async (_event, rawSection) => {
+    if (typeof rawSection !== 'string' || !WIDGET_SECTIONS.includes(rawSection as WidgetSection)) {
+      throw new Error('Некорректный блок виджета')
+    }
+    const section = rawSection as WidgetSection
+    const current = store.get()
+    const prev = current.detachedWindows?.[section]
+    const next = await store.save({
+      hiddenSections: (current.hiddenSections ?? []).filter((value) => value !== section),
+      detachedWindows: {
+        ...(current.detachedWindows ?? {}),
+        [section]: {
+          detached: true,
+          bounds: prev?.bounds ?? null,
+          manualHeight: prev?.manualHeight ?? false
+        }
+      }
+    })
+    syncDetachedWindows(next)
+    broadcastToOverlayWindows('settings:updated', next)
+    return next
+  })
+
+  handle('window:attach-section', async (_event, rawSection) => {
+    if (typeof rawSection !== 'string' || !WIDGET_SECTIONS.includes(rawSection as WidgetSection)) {
+      throw new Error('Некорректный блок виджета')
+    }
+    const section = rawSection as WidgetSection
+    const current = store.get()
+    const prev = current.detachedWindows?.[section]
+    const liveWin = getDetachedWindow(section)
+    const latestBounds = liveWin ? liveWin.getBounds() : (prev?.bounds ?? null)
+    const manualHeight = isDetachedManualHeight(section) || Boolean(prev?.manualHeight)
+    const next = await store.save({
+      detachedWindows: {
+        ...(current.detachedWindows ?? {}),
+        [section]: {
+          detached: false,
+          bounds: latestBounds,
+          manualHeight
+        }
+      }
+    })
+    syncDetachedWindows(next)
+    broadcastToOverlayWindows('settings:updated', next)
+    return next
+  })
+
+  handle('window:open-settings', () => {
+    openSettingsInMainWindow()
+  })
+
+  handle('window:set-hover-opacity', (event, rawHovered) => {
     if (typeof rawHovered !== 'boolean') throw new Error('Некорректное состояние hover')
-    setWindowHover(rawHovered)
+    const senderWin = BrowserWindow.fromWebContents(event.sender)
+    setWindowHover(rawHovered, senderWin)
   })
 
   handle('window:preview-opacity', (_event, rawOpacity) => {
