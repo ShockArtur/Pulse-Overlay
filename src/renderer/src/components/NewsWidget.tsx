@@ -90,7 +90,7 @@ export function NewsWidget({
         return next
       })
       void window.widgetApi.window.previewOpacity(null)
-    }, 1200)
+    }, 1700)
 
     return () => {
       window.clearTimeout(timer)
@@ -205,6 +205,9 @@ export function NewsWidget({
             <TriangleAlert size={12} className="mt-0.5 shrink-0" />
             <div className="min-w-0">
               <p>{error ?? 'Не удалось получить ни одной ленты.'}</p>
+              <p className="mt-1 text-[9px] text-amber-100/60">
+                Если RSS сайта недоступен, попробуйте подключить его Telegram-канал (https://t.me/…).
+              </p>
               <button
                 type="button"
                 onClick={refresh}
@@ -226,7 +229,7 @@ export function NewsWidget({
               onClick={(event) => openLink(event, item.link)}
               className={`group flex items-start gap-2 rounded-lg border px-1.5 py-1 outline-none transition duration-200 ${
                 isHighlighted
-                  ? 'border-rose-300/45 bg-rose-400/20'
+                  ? 'animate-alert-blink border-rose-300/45 bg-rose-400/20'
                   : 'border-transparent'
               }`}
               title={item.title}

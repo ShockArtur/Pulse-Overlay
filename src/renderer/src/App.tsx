@@ -18,6 +18,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { AccentTheme, DndStatus, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
 import {
+  DEFAULT_MESSENGER_LIMIT,
   HOTKEY,
   MAX_WINDOW_HEIGHT,
   MAX_WINDOW_WIDTH,
@@ -273,10 +274,13 @@ export default function App(): JSX.Element {
   const showSection = useCallback(
     async (section: WidgetSection) => {
       if (!settings) return
+      const currentOrder = settings.sectionOrder ?? [...WIDGET_SECTIONS]
+      const nextOrder = [...currentOrder.filter((value) => value !== section), section]
       try {
         const saved = await window.widgetApi.settings.save({
           windowHeight: null,
-          hiddenSections: (settings.hiddenSections ?? []).filter((value) => value !== section)
+          hiddenSections: (settings.hiddenSections ?? []).filter((value) => value !== section),
+          sectionOrder: nextOrder
         })
         setSettings(saved)
       } catch (error) {
@@ -449,6 +453,7 @@ export default function App(): JSX.Element {
           <MessengerWidget
             source={settings.messengerSource}
             view={settings.messengerView ?? 'tabs'}
+            limit={settings.messengerLimit ?? DEFAULT_MESSENGER_LIMIT}
             hiddenMessengers={settings.hiddenMessengers}
             dndActive={dndStatus.active}
             onToggleView={() => void toggleMessengerView()}

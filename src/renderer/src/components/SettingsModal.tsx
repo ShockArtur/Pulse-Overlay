@@ -40,14 +40,17 @@ import {
   ACCENT_THEME_META,
   CORNER_LABELS,
   DEFAULT_DND_SETTINGS,
+  DEFAULT_MESSENGER_LIMIT,
   DEFAULT_NEWS_LIMIT,
   DEFAULT_NEWS_REFRESH_SEC,
   DEFAULT_TRAFFIC_LOCATION,
   DEFAULT_WEATHER_LOCATION,
   HOTKEY,
+  MAX_MESSENGER_LIMIT,
   MAX_NEWS_LIMIT,
   MAX_WINDOW_HEIGHT,
   MAX_WINDOW_WIDTH,
+  MIN_MESSENGER_LIMIT,
   MIN_NEWS_LIMIT,
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
@@ -169,9 +172,10 @@ export function SettingsModal({
         }
       })
       .catch((err: unknown) => {
+        const raw = formatIpcError(err, 'Не удалось найти ленту')
         setFeedDiscoverMessage({
           type: 'error',
-          text: formatIpcError(err, 'Не удалось найти ленту')
+          text: `${raw}. Попробуйте подключить публичный Telegram-канал этого издания (@канал или https://t.me/…).`
         })
       })
       .finally(() => setFeedDiscovering(false))
@@ -293,6 +297,8 @@ export function SettingsModal({
   const heightProgress = `${((effectiveHeight - MIN_WINDOW_HEIGHT) / (MAX_WINDOW_HEIGHT - MIN_WINDOW_HEIGHT)) * 100}%`
   const newsLimit = draft.newsLimit ?? DEFAULT_NEWS_LIMIT
   const newsLimitProgress = `${((newsLimit - MIN_NEWS_LIMIT) / (MAX_NEWS_LIMIT - MIN_NEWS_LIMIT)) * 100}%`
+  const messengerLimit = draft.messengerLimit ?? DEFAULT_MESSENGER_LIMIT
+  const messengerLimitProgress = `${((messengerLimit - MIN_MESSENGER_LIMIT) / (MAX_MESSENGER_LIMIT - MIN_MESSENGER_LIMIT)) * 100}%`
   const newsRefreshSec = draft.newsRefreshSec ?? DEFAULT_NEWS_REFRESH_SEC
   const newsRefreshIndex = NEWS_REFRESH_OPTIONS_SEC.reduce((bestIdx, value, idx) =>
     Math.abs(value - newsRefreshSec) < Math.abs(NEWS_REFRESH_OPTIONS_SEC[bestIdx] - newsRefreshSec)
@@ -311,11 +317,16 @@ export function SettingsModal({
   const toggleSection = (section: WidgetSection): void => {
     const willHide = !hiddenSections.includes(section)
     const prevDetached = draft.detachedWindows?.[section]
+    const currentOrder = draft.sectionOrder ?? [...WIDGET_SECTIONS]
+    const nextOrder = willHide
+      ? currentOrder
+      : [...currentOrder.filter((value) => value !== section), section]
     setDraft({
       ...draft,
       hiddenSections: willHide
         ? [...hiddenSections, section]
         : hiddenSections.filter((value) => value !== section),
+      sectionOrder: nextOrder,
       detachedWindows:
         willHide && prevDetached?.detached
           ? {
@@ -457,8 +468,10 @@ export function SettingsModal({
         messengerSource: draft.messengerSource,
         systemNotificationFilter: draft.systemNotificationFilter ?? 'messengers',
         messengerView: draft.messengerView,
+        messengerLimit: draft.messengerLimit ?? DEFAULT_MESSENGER_LIMIT,
         hiddenMessengers: draft.hiddenMessengers,
         hiddenSections: draft.hiddenSections,
+        sectionOrder: draft.sectionOrder,
         weatherLocation: draft.weatherLocation,
         trafficLocation: draft.trafficLocation,
         dnd: draft.dnd
@@ -511,7 +524,7 @@ export function SettingsModal({
                 Настройки
               </h2>
               <p className="mt-0.5 text-[9.5px] text-slate-400">
-                Сохраняются локально в settings.json
+                Ваши настройки только для Вас
               </p>
             </div>
             <button
@@ -817,7 +830,19 @@ export function SettingsModal({
               </h3>
               <button
                 type="button"
-                onClick={() => setDraft({ ...draft, hiddenSections: [] })}
+                onClick={() => {
+                  const currentOrder = draft.sectionOrder ?? [...WIDGET_SECTIONS]
+                  const restored = hiddenSections.filter((s) => !currentOrder.includes(s))
+                  setDraft({
+                    ...draft,
+                    hiddenSections: [],
+                    sectionOrder: [
+                      ...currentOrder.filter((s) => !hiddenSections.includes(s)),
+                      ...hiddenSections,
+                      ...restored
+                    ]
+                  })
+                }}
                 disabled={hiddenSections.length === 0}
                 className="text-[8.5px] text-cyan-300/70 transition hover:text-cyan-200 disabled:text-slate-700"
               >
@@ -1613,6 +1638,32 @@ export function SettingsModal({
                   </button>
                 )
               })}
+            </div>
+            <div className="glass-inset mt-2 rounded-xl px-3 py-2.5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="messenger-limit-range" className="text-[10px] text-slate-300">
+                  Количество сообщений
+                </label>
+                <span className="font-mono text-[10px] tabular-nums text-cyan-200/90">
+                  {messengerLimit}
+                </span>
+              </div>
+              <input
+                id="messenger-limit-range"
+                type="range"
+                min={MIN_MESSENGER_LIMIT}
+                max={MAX_MESSENGER_LIMIT}
+                step={1}
+                value={messengerLimit}
+                onChange={(event) =>
+                  setDraft({ ...draft, messengerLimit: Number(event.target.value) })
+                }
+                className="mt-2 w-full"
+                style={{ '--range-progress': messengerLimitProgress } as CSSProperties}
+              />
+              <p className="mt-1.5 text-[8.5px] text-slate-500">
+                Применяется и для вкладок, и для единой ленты в основном окне.
+              </p>
             </div>
           </section>
 

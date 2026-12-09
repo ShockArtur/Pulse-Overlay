@@ -29,12 +29,15 @@ import type {
 } from '../shared/types'
 import {
   createDefaultSettings,
+  DEFAULT_MESSENGER_LIMIT,
   DEFAULT_NEWS_REFRESH_SEC,
+  MAX_MESSENGER_LIMIT,
   MAX_NEWS_LIMIT,
   MAX_WINDOW_HEIGHT,
   MAX_WINDOW_WIDTH,
   MIN_DETACHED_HEIGHT,
   MIN_DETACHED_WIDTH,
+  MIN_MESSENGER_LIMIT,
   MIN_NEWS_LIMIT,
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
@@ -223,6 +226,21 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
   const rawOpacity = typeof candidate.opacity === 'number' ? candidate.opacity : base.opacity
   const opacity = Math.min(1, Math.max(0.55, Number.isFinite(rawOpacity) ? rawOpacity : base.opacity))
 
+  const rawMessengerLimit =
+    typeof candidate.messengerLimit === 'number'
+      ? candidate.messengerLimit
+      : (base.messengerLimit ?? DEFAULT_MESSENGER_LIMIT)
+  const messengerLimit = Math.min(
+    MAX_MESSENGER_LIMIT,
+    Math.max(
+      MIN_MESSENGER_LIMIT,
+      Math.round(
+        Number.isFinite(rawMessengerLimit)
+          ? rawMessengerLimit
+          : (base.messengerLimit ?? DEFAULT_MESSENGER_LIMIT)
+      )
+    )
+  )
   const rawNewsLimit = typeof candidate.newsLimit === 'number' ? candidate.newsLimit : base.newsLimit
   const newsLimit = Math.min(
     MAX_NEWS_LIMIT,
@@ -295,6 +313,7 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
     messengerView: isOneOf(MESSENGER_VIEWS, candidate.messengerView)
       ? (candidate.messengerView as MessengerView)
       : base.messengerView,
+    messengerLimit,
     hiddenMessengers: Array.isArray(candidate.hiddenMessengers)
       ? [
           ...new Set(

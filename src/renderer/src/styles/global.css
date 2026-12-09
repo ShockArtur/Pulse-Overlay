@@ -260,6 +260,18 @@ select option {
   }
 }
 
+@keyframes alert-blink {
+  0%,
+  100% {
+    border-color: transparent;
+    background-color: transparent;
+  }
+  50% {
+    border-color: rgba(253, 164, 175, 0.58);
+    background-color: rgba(251, 113, 133, 0.24);
+  }
+}
+
 .animate-rise-in {
   animation: rise-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -272,10 +284,15 @@ select option {
   animation: soft-pulse 2.4s ease-in-out infinite;
 }
 
+.animate-alert-blink {
+  animation: alert-blink 550ms ease-in-out 3;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rise-in,
   .animate-fade-in,
-  .animate-soft-pulse {
+  .animate-soft-pulse,
+  .animate-alert-blink {
     animation: none;
   }
 }

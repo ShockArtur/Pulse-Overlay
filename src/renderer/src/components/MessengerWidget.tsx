@@ -49,6 +49,7 @@ function SkeletonRow(): JSX.Element {
 interface MessengerWidgetProps {
   source: MessengerSource
   view?: MessengerView
+  limit?: number
   hiddenMessengers?: WebServiceId[]
   dndActive?: boolean
   onToggleView?: () => void
@@ -68,6 +69,7 @@ const META_BY_ID = Object.fromEntries(MESSENGER_META.map((item) => [item.id, ite
 export function MessengerWidget({
   source,
   view = 'tabs',
+  limit = 5,
   hiddenMessengers = [],
   dndActive = false,
   onToggleView,
@@ -154,7 +156,7 @@ export function MessengerWidget({
         return next
       })
       void window.widgetApi.window.previewOpacity(null)
-    }, 1200)
+    }, 1700)
     flashTimersRef.current.add(timer)
   }, [dndActive, snapshot])
 
@@ -196,8 +198,8 @@ export function MessengerWidget({
   const isSystem = snapshot.activeSource === 'system'
   const openedWebCount = snapshot.feeds.filter((feed) => feed.opened).length
   const headerOffset = isFeed || tabsCollapsed ? 105 : 158
-  const tabMessageLimit = useDetachedCapacity(detached, headerOffset, 52, 3, 20)
-  const feedMessageLimit = useDetachedCapacity(detached, headerOffset, 52, 5, 30)
+  const tabMessageLimit = useDetachedCapacity(detached, headerOffset, 52, limit, 20)
+  const feedMessageLimit = useDetachedCapacity(detached, headerOffset, 52, limit, 30)
   const tabMessages = activeFeed.messages.slice(0, tabMessageLimit)
   const unifiedMessages = visibleFeeds
     .flatMap((feed) => feed.messages)
@@ -433,7 +435,7 @@ export function MessengerWidget({
                 title={isWeb ? `Открыть ${msgMeta.name}` : undefined}
                 className={`group flex cursor-pointer gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
                   isHighlighted
-                    ? 'border-rose-300/45 bg-rose-400/20 text-rose-50'
+                    ? 'animate-alert-blink border-rose-300/45 bg-rose-400/20 text-rose-50'
                     : 'border-transparent hover:bg-white/[0.035]'
                 }`}
               >
@@ -494,7 +496,7 @@ export function MessengerWidget({
               title={isWeb ? `Открыть ${activeFeed.meta.name}` : undefined}
               className={`group flex cursor-pointer gap-2.5 rounded-xl border px-2 py-1 transition duration-200 ${
                 isHighlighted
-                  ? 'border-rose-300/45 bg-rose-400/20 text-rose-50'
+                  ? 'animate-alert-blink border-rose-300/45 bg-rose-400/20 text-rose-50'
                   : 'border-transparent hover:bg-white/[0.035]'
               }`}
             >

@@ -220,6 +220,8 @@ export interface Settings {
   systemNotificationFilter?: SystemNotificationFilter
   /** Display layout for messengers: per-service tabs or unified feed. */
   messengerView: MessengerView
+  /** Number of messages displayed in the messenger widget (1..15). */
+  messengerLimit?: number
   /** Messenger tabs hidden from the widget. */
   hiddenMessengers: WebServiceId[]
   /** Web sessions that should be restored after restart. */

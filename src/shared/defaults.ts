@@ -38,6 +38,10 @@ export const DEFAULT_NEWS_LIMIT = 5
 export const MIN_NEWS_LIMIT = 1
 export const MAX_NEWS_LIMIT = 15
 
+export const DEFAULT_MESSENGER_LIMIT = 5
+export const MIN_MESSENGER_LIMIT = 1
+export const MAX_MESSENGER_LIMIT = 15
+
 export const DEFAULT_RSS_FEEDS = [
   'https://t.me/if_market_news',
   'https://t.me/bbbreaking',
@@ -176,6 +180,7 @@ export function createDefaultSettings(): Settings {
     messengerSource: 'demo',
     systemNotificationFilter: 'messengers',
     messengerView: 'tabs',
+    messengerLimit: DEFAULT_MESSENGER_LIMIT,
     hiddenMessengers: [],
     enabledWebSessions: [],
     hiddenSections: [],
