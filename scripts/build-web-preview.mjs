@@ -142,10 +142,24 @@ window.widgetApi = {
   integrations: {
     getNotificationCapabilities: async () => ({
       platform: 'browser',
-      system: { available: false, configured: false, reason: 'В browser-превью системные уведомления недоступны.' },
+      system: { available: false, configured: false, access: 'unsupported', running: false, reason: 'В browser-превью системные уведомления недоступны.' },
       matrix: { available: false, configured: false, reason: 'В browser-превью Matrix не подключён.' },
       telegram: { available: false, configured: false, reason: 'В browser-превью Telegram не подключён.' }
-    })
+    }),
+    requestSystemNotificationAccess: async () => ({
+      platform: 'browser',
+      system: { available: false, configured: false, access: 'unsupported', running: false, reason: 'В browser-превью системные уведомления недоступны.' },
+      matrix: { available: false, configured: false, reason: 'В browser-превью Matrix не подключён.' },
+      telegram: { available: false, configured: false, reason: 'В browser-превью Telegram не подключён.' }
+    }),
+    openSystemNotificationSettings: async () => {}
+  },
+  systemNotifications: {
+    start: async () => ({ status: { available: false, configured: false, access: 'unsupported', running: false, reason: 'Недоступно в браузере' }, items: [] }),
+    stop: async () => {},
+    list: async () => ({ status: { available: false, configured: false, access: 'unsupported', running: false, reason: 'Недоступно в браузере' }, items: [] }),
+    clear: async () => {},
+    onUpdate: () => () => {}
   },
   webSessions: {
     list: async () => [

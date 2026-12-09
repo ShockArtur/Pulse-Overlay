@@ -190,6 +190,7 @@ export function MessengerWidget({
   const isFeed = view === 'feed'
   const isFallback = snapshot.activeSource === 'demo' && snapshot.requestedSource !== 'demo'
   const isWeb = snapshot.activeSource === 'web'
+  const isSystem = snapshot.activeSource === 'system'
   const openedWebCount = snapshot.feeds.filter((feed) => feed.opened).length
   const unifiedMessages = visibleFeeds
     .flatMap((feed) => feed.messages)
@@ -208,6 +209,10 @@ export function MessengerWidget({
     !isFeed && isWeb && !snapshot.connecting && !noWebSessions && activeFeed.messages.length === 0
   const emptyFeedWeb =
     isFeed && isWeb && !snapshot.connecting && !noWebSessions && unifiedMessages.length === 0
+  const emptyActiveSystem =
+    !isFeed && isSystem && !snapshot.connecting && activeFeed.messages.length === 0
+  const emptyFeedSystem =
+    isFeed && isSystem && !snapshot.connecting && unifiedMessages.length === 0
 
   const markMessageRead = (id: string): void => {
     setReadIds((prev) => {
@@ -399,6 +404,24 @@ export function MessengerWidget({
               {activeFeed.opened ? `Открыть ${activeFeed.meta.name}` : `Войти в ${activeFeed.meta.name}`}
             </button>
           </div>
+        ) : emptyFeedSystem || emptyActiveSystem ? (
+          <div className="flex min-h-[148px] flex-col items-center justify-center px-4 text-center">
+            <p className="text-[11.5px] font-medium text-slate-200">
+              {isFeed
+                ? 'Слушатель уведомлений Windows активен'
+                : `Нет новых уведомлений ${activeFeed.meta.name}`}
+            </p>
+            <p className="mt-1 max-w-[260px] text-[10px] leading-relaxed text-slate-400">
+              Toast-уведомления Windows (Telegram, WhatsApp, VK, MAX и браузеры) появятся здесь сразу после получения.
+            </p>
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="mt-2.5 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-3 py-1 text-[10px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
+            >
+              Настроить фильтр ОС
+            </button>
+          </div>
         ) : isFeed ? (
           unifiedMessages.map((message) => {
             const isHighlighted = highlightedIds.has(message.id)
@@ -515,7 +538,11 @@ export function MessengerWidget({
         <span className="truncate pr-2">
           {noWebSessions
             ? '0 активных сессий'
-            : isFeed
+            : isSystem
+              ? totalUnread > 0
+                ? `${totalUnread} уведомлений ОС`
+                : 'слушатель ОС активен'
+              : isFeed
               ? totalUnread > 0
                 ? `${totalUnread} непрочитанных · ${visibleFeeds
                     .filter((f) => f.unread > 0)
@@ -537,11 +564,34 @@ export function MessengerWidget({
 
       {snapshot.warning ? (
         <div
-          className="mt-1.5 flex items-start gap-1.5 rounded-lg border border-amber-300/15 bg-amber-300/[0.06] px-2 py-1.5 text-[9px] leading-snug text-amber-200/75"
+          className="mt-1.5 rounded-lg border border-amber-300/15 bg-amber-300/[0.06] px-2 py-1.5 text-[9px] leading-snug text-amber-200/80"
           title={snapshot.warning}
         >
-          <AlertTriangle size={10} className="mt-px shrink-0" />
-          <span className="line-clamp-2">Адаптер недоступен — показаны демо-данные.</span>
+          <div className="flex items-start gap-1.5">
+            <AlertTriangle size={10} className="mt-0.5 shrink-0" />
+            <span className="line-clamp-2">{snapshot.warning}</span>
+          </div>
+          {snapshot.requestedSource === 'system' ? (
+            <div className="mt-1.5 flex items-center gap-2 pl-4">
+              <button
+                type="button"
+                onClick={() => {
+                  void window.widgetApi.integrations.openSystemNotificationSettings()
+                }}
+                className="font-medium text-amber-100 underline decoration-amber-200/40 underline-offset-2 hover:text-white"
+              >
+                Параметры Windows
+              </button>
+              <span className="text-amber-200/40">·</span>
+              <button
+                type="button"
+                onClick={retry}
+                className="font-medium text-cyan-200 underline decoration-cyan-200/40 underline-offset-2 hover:text-cyan-100"
+              >
+                Проверить снова
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </section>

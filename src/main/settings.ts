@@ -7,6 +7,7 @@ import {
   MESSENGER_SOURCES,
   MESSENGER_VIEWS,
   NEWS_PRIORITIES,
+  SYSTEM_NOTIFICATION_FILTERS,
   WEB_SERVICES,
   WIDGET_SECTIONS,
   ZODIAC_SIGNS
@@ -19,6 +20,7 @@ import type {
   MessengerView,
   NewsPriority,
   Settings,
+  SystemNotificationFilter,
   WebServiceId,
   WidgetSection,
   WindowBounds,
@@ -249,6 +251,12 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
     messengerSource: isOneOf(MESSENGER_SOURCES, candidate.messengerSource)
       ? (candidate.messengerSource as MessengerSource)
       : base.messengerSource,
+    systemNotificationFilter: isOneOf(
+      SYSTEM_NOTIFICATION_FILTERS,
+      candidate.systemNotificationFilter
+    )
+      ? (candidate.systemNotificationFilter as SystemNotificationFilter)
+      : (base.systemNotificationFilter ?? 'messengers'),
     messengerView: isOneOf(MESSENGER_VIEWS, candidate.messengerView)
       ? (candidate.messengerView as MessengerView)
       : base.messengerView,

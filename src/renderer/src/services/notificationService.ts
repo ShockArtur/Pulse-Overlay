@@ -1,4 +1,10 @@
-import type { MessengerSource, WebServiceId, WebSessionState } from '../../../shared/types'
+import type {
+  MessengerSource,
+  SystemIntegrationStatus,
+  SystemNotificationsSnapshot,
+  WebServiceId,
+  WebSessionState
+} from '../../../shared/types'
 import { MESSENGER_SOURCE_LABELS } from '../../../shared/defaults'
 
 export type MessengerId = WebServiceId
@@ -44,10 +50,6 @@ export interface MessengerSnapshot {
   updatedAt: string
 }
 
-interface NotificationSource {
-  start: (onMessage: (message: IncomingMessage) => void) => Promise<() => void>
-}
-
 const SEEDS: Record<MessengerId, Array<{ sender: string; text: string; minutesAgo: number }>> = {
   max: [
     { sender: 'Команда MAX', text: 'Созвон перенесли на 16:30. Ссылка в закреплённом сообщении.', minutesAgo: 5 },
@@ -89,28 +91,44 @@ function sortNewestFirst(messages: IncomingMessage[]): IncomingMessage[] {
   return [...messages].sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
 }
 
+function mapSystemSnapshotToMessages(snapshot: SystemNotificationsSnapshot): IncomingMessage[] {
+  return snapshot.items.map((item) => ({
+    id: item.id,
+    messenger: item.messenger,
+    sender: item.sender,
+    text: item.text,
+    receivedAt: item.receivedAt,
+    unread: true
+  }))
+}
+
 /**
- * Deep-integration seam for OS notifications.
- *
- * TODO(Mode A): replace the throw with a main-process bridge that exposes
- * Windows `UserNotificationListener` / macOS helper events over IPC. Filter by
- * app AUMID/display name and map the toast body into `IncomingMessage`.
+ * OS notifications bridge (Windows WinRT `UserNotificationListener`).
+ * Starts or attaches to the main-process listener over IPC and streams
+ * filtered system toast snapshots into the messenger feed.
  */
-async function startSystemNotificationSource(
-  onMessage: (message: IncomingMessage) => void
+export async function startSystemNotificationSource(
+  onUpdate: (messages: IncomingMessage[], status: SystemIntegrationStatus) => void
 ): Promise<() => void> {
-  const capabilities = await window.widgetApi.integrations.getNotificationCapabilities()
-  if (!capabilities.system.available) throw new Error(capabilities.system.reason)
-  void onMessage
-  throw new Error('Системный адаптер ещё не собран. См. README → «Режим А».')
+  const initial = await window.widgetApi.systemNotifications.start()
+  if (!initial.status.available) {
+    throw new Error(initial.status.reason)
+  }
+
+  const unsubscribe = window.widgetApi.systemNotifications.onUpdate((next) => {
+    onUpdate(mapSystemSnapshotToMessages(next), next.status)
+  })
+
+  onUpdate(mapSystemSnapshotToMessages(initial), initial.status)
+
+  return () => {
+    unsubscribe()
+    void window.widgetApi.systemNotifications.stop().catch(() => undefined)
+  }
 }
 
 /**
  * Deep-integration seam for Matrix / mautrix or GramJS.
- *
- * TODO(Mode B): start `matrix-js-sdk` sync in the main process (or a local
- * mautrix bridge), filter `m.room.message` events by bridge room, and forward
- * them here. Telegram can alternatively use GramJS `NewMessage`.
  */
 async function startMatrixNotificationSource(
   onMessage: (message: IncomingMessage) => void
@@ -168,6 +186,11 @@ class NotificationService {
       return
     }
 
+    if (source === 'system') {
+      await this.connectSystem(generation)
+      return
+    }
+
     this.emit(
       this.buildSnapshot(
         this.liveMessages,
@@ -179,9 +202,7 @@ class NotificationService {
     )
 
     try {
-      const start =
-        source === 'system' ? startSystemNotificationSource : startMatrixNotificationSource
-      const cleanup = await start((message) => this.appendMessage(message))
+      const cleanup = await startMatrixNotificationSource((message) => this.appendMessage(message))
       if (generation !== this.generation) {
         cleanup()
         return
@@ -205,6 +226,70 @@ class NotificationService {
           this.mockMessages,
           'demo',
           'Демо — адаптер недоступен',
+          reason,
+          false
+        )
+      )
+    }
+  }
+
+  private async connectSystem(generation: number): Promise<void> {
+    this.emit(
+      this.buildSnapshot([], 'system', MESSENGER_SOURCE_LABELS.system, null, true)
+    )
+
+    try {
+      const cleanup = await startSystemNotificationSource((messages, status) => {
+        if (generation !== this.generation) return
+        if (!status.available) {
+          this.liveMessages = []
+          this.emit(
+            this.buildSnapshot(
+              this.mockMessages,
+              'demo',
+              'Демо — нет доступа ОС',
+              status.reason,
+              false
+            )
+          )
+          return
+        }
+
+        this.liveMessages = sortNewestFirst(messages).slice(0, 100)
+        const opened: Record<MessengerId, boolean> = {
+          max: true,
+          telegram: true,
+          vk: true,
+          whatsapp: true
+        }
+        this.emit(
+          this.buildSnapshot(
+            this.liveMessages,
+            'system',
+            MESSENGER_SOURCE_LABELS.system,
+            null,
+            false,
+            undefined,
+            opened
+          )
+        )
+      })
+
+      if (generation !== this.generation) {
+        cleanup()
+        return
+      }
+      this.cleanup = cleanup
+    } catch (error) {
+      if (generation !== this.generation) return
+      const reason =
+        error instanceof Error ? error.message : 'Не удалось подключить уведомления Windows'
+      this.liveMessages = []
+      this.emit(
+        this.buildSnapshot(
+          this.mockMessages,
+          'demo',
+          'Демо — нет доступа ОС',
           reason,
           false
         )
@@ -287,6 +372,10 @@ class NotificationService {
   clear(id: MessengerId): void {
     if (this.snapshot.activeSource === 'web') {
       void window.widgetApi.webSessions.clear(id).catch(() => undefined)
+      return
+    }
+    if (this.snapshot.activeSource === 'system') {
+      void window.widgetApi.systemNotifications.clear(id).catch(() => undefined)
       return
     }
     if (this.snapshot.activeSource === 'demo') {

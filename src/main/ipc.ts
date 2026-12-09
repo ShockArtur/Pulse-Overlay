@@ -34,6 +34,15 @@ import {
   syncDetachedWindows
 } from './window'
 import {
+  broadcastSystemNotificationsUpdate,
+  clearSystemNotifications,
+  configureSystemNotifications,
+  getSystemNotificationsSnapshot,
+  openWindowsNotificationSettings,
+  startSystemNotifications,
+  stopSystemNotifications
+} from './systemNotifications'
+import {
   clearWebSessionMessages,
   getWebSessionStates,
   logoutWebSession,
@@ -68,6 +77,7 @@ type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 
 export function registerIpcHandlers(store: SettingsStore): void {
   registerWebSessionNotifications()
+  configureSystemNotifications(() => store.get())
 
   const handle = (channel: string, handler: Handler): void => {
     ipcMain.handle(channel, async (event, ...args) => {
@@ -99,6 +109,21 @@ export function registerIpcHandlers(store: SettingsStore): void {
       }
     }
 
+    if (next.messengerSource === 'system') {
+      if (before.messengerSource !== 'system') {
+        void startSystemNotifications().catch((error: unknown) => {
+          console.warn('[system-notifications] start after source switch failed:', error)
+        })
+      } else if (
+        before.systemNotificationFilter !== next.systemNotificationFilter ||
+        JSON.stringify(before.hiddenMessengers) !== JSON.stringify(next.hiddenMessengers)
+      ) {
+        broadcastSystemNotificationsUpdate()
+      }
+    } else if (before.messengerSource === 'system') {
+      stopSystemNotifications()
+    }
+
     return next
   })
 
@@ -106,6 +131,9 @@ export function registerIpcHandlers(store: SettingsStore): void {
     const next = await store.reset()
     applyWindowSettings(next, true)
     syncDetachedWindows(next)
+    if (next.messengerSource !== 'system') {
+      stopSystemNotifications()
+    }
     broadcastToOverlayWindows('settings:updated', next)
     return next
   })
@@ -141,7 +169,32 @@ export function registerIpcHandlers(store: SettingsStore): void {
     return searchWeatherCities(rawQuery)
   })
 
-  handle('integrations:capabilities', () => getNotificationCapabilities())
+  handle('integrations:capabilities', () => getNotificationCapabilities(false))
+
+  handle('integrations:request-system-access', () => getNotificationCapabilities(true))
+
+  handle('integrations:open-system-settings', () => openWindowsNotificationSettings())
+
+  handle('system-notifications:start', () => startSystemNotifications())
+
+  handle('system-notifications:stop', () => {
+    if (store.get().messengerSource !== 'system') {
+      stopSystemNotifications()
+    }
+  })
+
+  handle('system-notifications:list', () => getSystemNotificationsSnapshot())
+
+  handle('system-notifications:clear', (_event, rawService) => {
+    if (rawService !== undefined && rawService !== null) {
+      if (typeof rawService !== 'string' || !WEB_SERVICES.includes(rawService as WebServiceId)) {
+        throw new Error('Неизвестный мессенджер')
+      }
+      clearSystemNotifications(rawService as WebServiceId)
+      return
+    }
+    clearSystemNotifications()
+  })
 
   handle('web-sessions:list', () => getWebSessionStates())
 

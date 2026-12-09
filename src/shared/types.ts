@@ -23,6 +23,12 @@ export const MESSENGER_SOURCES = ['demo', 'web', 'system', 'matrix'] as const
 
 export type MessengerSource = (typeof MESSENGER_SOURCES)[number]
 
+export const SYSTEM_NOTIFICATION_FILTERS = ['messengers', 'all'] as const
+
+export type SystemNotificationFilter = (typeof SYSTEM_NOTIFICATION_FILTERS)[number]
+
+export type SystemNotificationAccess = 'allowed' | 'denied' | 'unspecified' | 'unsupported'
+
 export const MESSENGER_VIEWS = ['tabs', 'feed'] as const
 
 export type MessengerView = (typeof MESSENGER_VIEWS)[number]
@@ -150,6 +156,8 @@ export interface Settings {
   detachedWindows?: Partial<Record<WidgetSection, DetachedWindowConfig>>
   /** Where the messenger block gets its data from. */
   messengerSource: MessengerSource
+  /** Filter mode for Windows OS notifications ('messengers' only or 'all' apps). */
+  systemNotificationFilter?: SystemNotificationFilter
   /** Display layout for messengers: per-service tabs or unified feed. */
   messengerView: MessengerView
   /** Messenger tabs hidden from the widget. */
@@ -201,9 +209,30 @@ export interface IntegrationStatus {
   reason: string
 }
 
+export interface SystemIntegrationStatus extends IntegrationStatus {
+  access: SystemNotificationAccess
+  running: boolean
+}
+
+export interface SystemNotificationItem {
+  id: string
+  toastId: number
+  messenger: WebServiceId
+  appName: string
+  appId: string
+  sender: string
+  text: string
+  receivedAt: string
+}
+
+export interface SystemNotificationsSnapshot {
+  status: SystemIntegrationStatus
+  items: SystemNotificationItem[]
+}
+
 export interface NotificationCapabilities {
   platform: string
-  system: IntegrationStatus
+  system: SystemIntegrationStatus
   matrix: IntegrationStatus
   telegram: IntegrationStatus
 }
@@ -275,6 +304,15 @@ export interface WidgetApi {
   }
   integrations: {
     getNotificationCapabilities: () => Promise<NotificationCapabilities>
+    requestSystemNotificationAccess: () => Promise<NotificationCapabilities>
+    openSystemNotificationSettings: () => Promise<void>
+  }
+  systemNotifications: {
+    start: () => Promise<SystemNotificationsSnapshot>
+    stop: () => Promise<void>
+    list: () => Promise<SystemNotificationsSnapshot>
+    clear: (service?: WebServiceId) => Promise<void>
+    onUpdate: (callback: (snapshot: SystemNotificationsSnapshot) => void) => () => void
   }
   webSessions: {
     list: () => Promise<WebSessionState[]>

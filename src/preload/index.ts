@@ -38,7 +38,25 @@ const api: WidgetApi = {
     previewOpacity: (opacity) => ipcRenderer.invoke('window:preview-opacity', opacity)
   },
   integrations: {
-    getNotificationCapabilities: () => ipcRenderer.invoke('integrations:capabilities')
+    getNotificationCapabilities: () => ipcRenderer.invoke('integrations:capabilities'),
+    requestSystemNotificationAccess: () =>
+      ipcRenderer.invoke('integrations:request-system-access'),
+    openSystemNotificationSettings: () =>
+      ipcRenderer.invoke('integrations:open-system-settings')
+  },
+  systemNotifications: {
+    start: () => ipcRenderer.invoke('system-notifications:start'),
+    stop: () => ipcRenderer.invoke('system-notifications:stop'),
+    list: () => ipcRenderer.invoke('system-notifications:list'),
+    clear: (service) => ipcRenderer.invoke('system-notifications:clear', service),
+    onUpdate: (callback) => {
+      const listener = (
+        _event: Electron.IpcRendererEvent,
+        snapshot: Parameters<typeof callback>[0]
+      ) => callback(snapshot)
+      ipcRenderer.on('system-notifications:update', listener)
+      return () => ipcRenderer.removeListener('system-notifications:update', listener)
+    }
   },
   webSessions: {
     list: () => ipcRenderer.invoke('web-sessions:list'),

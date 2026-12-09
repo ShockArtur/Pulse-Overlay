@@ -85,7 +85,7 @@ export const SECTION_LABELS: Record<WidgetSection, string> = {
 export const MESSENGER_SOURCE_LABELS = {
   demo: 'Демо-данные',
   web: 'WEB',
-  system: 'Уведомления ОС',
+  system: 'Система (Windows)',
   matrix: 'Matrix / mautrix'
 } as const
 
@@ -119,18 +119,18 @@ export const ACCENT_THEME_META: Record<
 }
 
 export const RELEASE_NOTES = {
-  version: '0.2.1',
+  version: '0.2.2',
   features: [
-    'Мессенджеры: вкладки или единая лента со всех мессенджеров',
+    'Мессенджеры: Web-сессии, уведомления ОС Windows (WinRT) или демо-режим',
     'Новости: RSS/Atom-ленты и публичные Telegram-каналы (1–15 строк)',
     'Погода по выбранному городу и ежедневный гороскоп',
-    'Поверх всех окон (Pin), цветовые акценты и Ctrl + Shift + Space'
+    'Независимые вынесенные окна блоков, регулировка размеров и Ctrl + Shift + Space'
   ],
   updates: [
-    'Регулировка размера основного и вынесенных окон (за края/углы и в настройках)',
-    'Вынос отдельных блоков (Новости, Мессенджеры, Погода, Гороскоп) в независимые окна',
-    'Синхронное скрытие/показ всех окон по Ctrl + Shift + Space и клику в трее',
-    'Мгновенная синхронизация настроек и web-сессий между всеми открытыми окнами'
+    'Интеграция с уведомлениями ОС Windows (WinRT UserNotificationListener) для режима «Система (Windows)»',
+    'Автофильтрация уведомлений Telegram, WhatsApp, VK, MAX и браузеров + режим «Все приложения»',
+    'Проверка доступа ОС и быстрый переход в Параметры конфиденциальности Windows',
+    'Регулировка размера окон за края/углы и вынос отдельных блоков в независимые окна'
   ]
 } as const
 
@@ -150,6 +150,7 @@ export function createDefaultSettings(): Settings {
     windowHeight: null,
     detachedWindows: {},
     messengerSource: 'demo',
+    systemNotificationFilter: 'messengers',
     messengerView: 'tabs',
     hiddenMessengers: [],
     enabledWebSessions: [],

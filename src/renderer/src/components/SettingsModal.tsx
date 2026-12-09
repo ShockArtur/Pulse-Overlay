@@ -4,12 +4,14 @@ import {
   Check,
   CornerDownLeft,
   Download,
+  ExternalLink,
   Loader2,
   MapPin,
   Maximize2,
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldCheck,
   X
 } from 'lucide-react'
 import type {
@@ -72,7 +74,11 @@ const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
 const SOURCE_OPTIONS: Array<{ value: MessengerSource; title: string; hint: string }> = [
   { value: 'demo', title: 'Демо-данные', hint: 'Мок-сообщения, работают сразу' },
   { value: 'web', title: 'Web-сессии', hint: 'MAX, Telegram, VK, WhatsApp — вход в окне' },
-  { value: 'system', title: 'Уведомления ОС', hint: 'Windows Notification Listener' },
+  {
+    value: 'system',
+    title: 'Система (Windows)',
+    hint: 'Telegram, WhatsApp, VK, MAX и браузеры (WinRT)'
+  },
   { value: 'matrix', title: 'Matrix / mautrix', hint: 'Единый API мостов или GramJS' }
 ]
 
@@ -104,10 +110,13 @@ function parseFeeds(value: string): { feeds: string[]; error: string | null } {
 }
 
 function integrationLabel(
-  value: NotificationCapabilities['system'] | undefined
+  value: NotificationCapabilities['system'] | NotificationCapabilities['matrix'] | undefined
 ): { text: string; className: string } {
   if (!value) return { text: 'проверка…', className: 'text-slate-500' }
   if (value.available) return { text: 'готов', className: 'text-emerald-300' }
+  if ('access' in value && value.access === 'denied') {
+    return { text: 'запрещён в ОС', className: 'text-amber-300' }
+  }
   if (value.configured) return { text: 'настроен, не подключён', className: 'text-amber-300' }
   return { text: 'не настроен', className: 'text-slate-500' }
 }
@@ -136,6 +145,7 @@ export function SettingsModal({
   const [updateResult, setUpdateResult] = useState<UpdateInfo | null>(null)
   const [updateInstalling, setUpdateInstalling] = useState(false)
   const [updateError, setUpdateError] = useState<string | null>(null)
+  const [probingSystemAccess, setProbingSystemAccess] = useState(false)
 
   useEffect(() => {
     setDraft((prev) => ({
@@ -316,6 +326,23 @@ export function SettingsModal({
     }
   }
 
+  const checkSystemAccess = async (): Promise<void> => {
+    if (probingSystemAccess) return
+    setProbingSystemAccess(true)
+    try {
+      const next = await window.widgetApi.integrations.requestSystemNotificationAccess()
+      setCapabilities(next)
+    } catch (probeError) {
+      setError(formatIpcError(probeError, 'Не удалось проверить доступ к уведомлениям Windows'))
+    } finally {
+      setProbingSystemAccess(false)
+    }
+  }
+
+  const openSystemPrivacySettings = (): void => {
+    void window.widgetApi.integrations.openSystemNotificationSettings()
+  }
+
   const checkUpdates = async (): Promise<void> => {
     if (checkingUpdates) return
     setCheckingUpdates(true)
@@ -378,6 +405,7 @@ export function SettingsModal({
         windowHeight: draft.windowHeight ?? null,
         detachedWindows: draft.detachedWindows,
         messengerSource: draft.messengerSource,
+        systemNotificationFilter: draft.systemNotificationFilter ?? 'messengers',
         messengerView: draft.messengerView,
         hiddenMessengers: draft.hiddenMessengers,
         hiddenSections: draft.hiddenSections,
@@ -1256,10 +1284,118 @@ export function SettingsModal({
                 )
               })}
             </div>
-            {draft.messengerSource !== 'demo' && selectedCapability ? (
-              <p className="mt-2 rounded-lg border border-amber-300/15 bg-amber-300/[0.055] px-2.5 py-2 text-[8.5px] leading-relaxed text-amber-100/65">
+            {draft.messengerSource === 'matrix' && selectedCapability ? (
+              <p
+                className={`mt-2 rounded-lg border px-2.5 py-2 text-[8.5px] leading-relaxed ${
+                  selectedCapability.available
+                    ? 'border-emerald-300/20 bg-emerald-300/[0.06] text-emerald-100/80'
+                    : 'border-amber-300/15 bg-amber-300/[0.055] text-amber-100/65'
+                }`}
+              >
                 {selectedCapability.reason}
               </p>
+            ) : null}
+            {draft.messengerSource === 'system' ? (
+              <div className="mt-2.5 space-y-2.5 rounded-xl border border-white/[0.08] bg-black/20 p-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <ShieldCheck
+                      size={14}
+                      className={`mt-0.5 shrink-0 ${
+                        capabilities?.system.access === 'allowed'
+                          ? 'text-emerald-300'
+                          : capabilities?.system.access === 'denied'
+                            ? 'text-amber-300'
+                            : 'text-cyan-300'
+                      }`}
+                    />
+                    <div>
+                      <p className="text-[10px] font-medium text-slate-200">
+                        Доступ к уведомлениям Windows:{' '}
+                        <span className={selectedStatus.className}>
+                          {capabilities?.system.access === 'allowed'
+                            ? 'разрешён'
+                            : capabilities?.system.access === 'denied'
+                              ? 'запрещён'
+                              : capabilities?.system.access === 'unspecified'
+                                ? 'ожидает запроса'
+                                : capabilities
+                                  ? 'недоступен'
+                                  : 'проверка…'}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-[8.5px] leading-relaxed text-slate-400">
+                        {capabilities?.system.reason ??
+                          'Проверяю статус WinRT UserNotificationListener…'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={probingSystemAccess}
+                    onClick={() => void checkSystemAccess()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-2.5 py-1 text-[9px] font-medium text-cyan-100 transition hover:bg-cyan-300/20 disabled:opacity-50"
+                  >
+                    <RefreshCw size={10} className={probingSystemAccess ? 'animate-spin' : ''} />
+                    {probingSystemAccess ? 'Проверяю…' : 'Проверить доступ'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openSystemPrivacySettings}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[9px] text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+                  >
+                    <ExternalLink size={10} />
+                    Параметры Windows
+                  </button>
+                </div>
+
+                <div className="border-t border-white/[0.06] pt-2">
+                  <p className="mb-1.5 text-[9.5px] font-medium text-slate-400">
+                    Фильтр перехватываемых приложений
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        {
+                          id: 'messengers',
+                          label: 'Только мессенджеры',
+                          hint: 'Telegram, WhatsApp, VK, MAX'
+                        },
+                        {
+                          id: 'all',
+                          label: 'Все приложения',
+                          hint: 'Любые уведомления Windows'
+                        }
+                      ] as const
+                    ).map((mode) => {
+                      const active = (draft.systemNotificationFilter ?? 'messengers') === mode.id
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() =>
+                            setDraft({ ...draft, systemNotificationFilter: mode.id })
+                          }
+                          className={`rounded-lg border px-2 py-1.5 text-left transition ${
+                            active
+                              ? 'border-cyan-300/30 bg-cyan-300/[0.09] text-cyan-100'
+                              : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:bg-white/[0.04]'
+                          }`}
+                        >
+                          <span className="block text-[9.5px] font-medium">{mode.label}</span>
+                          <span className="block text-[8px] text-slate-500">{mode.hint}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className="mt-1.5 text-[8px] leading-snug text-slate-500">
+                    Если доступ запрещён, откройте «Параметры Windows → Конфиденциальность и защита → Уведомления» и включите «Доступ к уведомлениям».
+                  </p>
+                </div>
+              </div>
             ) : null}
             {draft.messengerSource === 'web' ? (
               <section>

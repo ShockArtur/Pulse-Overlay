@@ -18,6 +18,7 @@ import type { WebServiceId } from '../shared/types'
 import { registerIpcHandlers } from './ipc'
 import { SettingsStore } from './settings'
 import { createAppTray } from './tray'
+import { disposeSystemNotifications, startSystemNotifications } from './systemNotifications'
 import { disposeWebSessions, flushWebSessions, openWebSession } from './webSessions'
 import {
   broadcastToOverlayWindows,
@@ -183,6 +184,12 @@ async function bootstrap(): Promise<void> {
     }
   }
 
+  if (settings.messengerSource === 'system') {
+    void startSystemNotifications().catch((error: unknown) => {
+      console.warn('[system-notifications] startup listener failed:', error)
+    })
+  }
+
   if (settings.messengerSource === 'web' && settings.enabledWebSessions.length > 0) {
     settings.enabledWebSessions.forEach((id, index) => {
       setTimeout(() => {
@@ -229,6 +236,7 @@ if (!hasSingleInstanceLock) {
     void flushWebSessions()
       .catch((error: unknown) => console.warn('[web] flush before quit failed:', error))
       .finally(() => {
+        disposeSystemNotifications()
         disposeWebSessions()
         app.quit()
       })
