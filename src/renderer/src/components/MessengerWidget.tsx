@@ -146,7 +146,6 @@ export function MessengerWidget({
       for (const id of added) next.add(id)
       return next
     })
-    void window.widgetApi.window.previewOpacity(1)
 
     const timer = window.setTimeout(() => {
       flashTimersRef.current.delete(timer)
@@ -155,7 +154,6 @@ export function MessengerWidget({
         for (const id of added) next.delete(id)
         return next
       })
-      void window.widgetApi.window.previewOpacity(null)
     }, 1700)
     flashTimersRef.current.add(timer)
   }, [dndActive, snapshot])

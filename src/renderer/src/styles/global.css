@@ -265,10 +265,12 @@ select option {
   100% {
     border-color: transparent;
     background-color: transparent;
+    box-shadow: none;
   }
   50% {
-    border-color: rgba(253, 164, 175, 0.58);
-    background-color: rgba(251, 113, 133, 0.24);
+    border-color: rgba(253, 164, 175, 0.65);
+    background-color: rgba(251, 113, 133, 0.28);
+    box-shadow: 0 0 12px rgba(251, 113, 133, 0.22);
   }
 }
 

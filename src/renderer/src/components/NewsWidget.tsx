@@ -81,7 +81,6 @@ export function NewsWidget({
       for (const id of added) next.add(id)
       return next
     })
-    void window.widgetApi.window.previewOpacity(1)
 
     const timer = window.setTimeout(() => {
       setHighlightedIds((prev) => {
@@ -89,7 +88,6 @@ export function NewsWidget({
         for (const id of added) next.delete(id)
         return next
       })
-      void window.widgetApi.window.previewOpacity(null)
     }, 1700)
 
     return () => {

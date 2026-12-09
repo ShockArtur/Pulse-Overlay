@@ -65,6 +65,9 @@ const detachedWindows = new Map<WidgetSection, BrowserWindow>()
 const detachedManualHeights = new Map<WidgetSection, number>()
 const programmaticClosing = new Set<WidgetSection>()
 const windowHoverState = new WeakMap<BrowserWindow, boolean>()
+const windowOpacityAnimations = new WeakMap<BrowserWindow, ReturnType<typeof setInterval>>()
+const OPACITY_TRANSITION_MS = 150
+const OPACITY_FRAME_MS = 16
 
 let detachedCallbacks: DetachedWindowCallbacks | null = null
 let quitting = false
@@ -378,15 +381,69 @@ export function toggleMainWindow(): void {
   }
 }
 
-function syncSingleWindowOpacity(win: BrowserWindow | null): void {
+function stopOpacityAnimation(win: BrowserWindow): void {
+  const timer = windowOpacityAnimations.get(win)
+  if (timer) {
+    clearInterval(timer)
+    windowOpacityAnimations.delete(win)
+  }
+}
+
+function syncSingleWindowOpacity(win: BrowserWindow | null, animate = false): void {
   if (!win || win.isDestroyed()) return
   const isHovered = windowHoverState.get(win) ?? false
   const target = previewOpacity ?? (isHovered ? 1 : currentOpacity)
-  try {
-    win.setOpacity(target)
-  } catch (error) {
-    console.warn('[window] setOpacity не поддерживается платформой:', error)
+
+  if (!animate || previewOpacity !== null) {
+    stopOpacityAnimation(win)
+    try {
+      win.setOpacity(target)
+    } catch (error) {
+      console.warn('[window] setOpacity не поддерживается платформой:', error)
+    }
+    return
   }
+
+  let start = currentOpacity
+  try {
+    start = win.getOpacity()
+  } catch {
+    // Fallback if getOpacity is unsupported.
+  }
+
+  if (Math.abs(target - start) < 0.01) {
+    stopOpacityAnimation(win)
+    try {
+      win.setOpacity(target)
+    } catch {
+      // Ignore.
+    }
+    return
+  }
+
+  stopOpacityAnimation(win)
+  const startedAt = Date.now()
+  const timer = setInterval(() => {
+    if (win.isDestroyed()) {
+      clearInterval(timer)
+      windowOpacityAnimations.delete(win)
+      return
+    }
+    const elapsed = Date.now() - startedAt
+    const progress = Math.min(1, elapsed / OPACITY_TRANSITION_MS)
+    const eased = 1 - Math.pow(1 - progress, 2)
+    const next = start + (target - start) * eased
+    try {
+      win.setOpacity(next)
+    } catch {
+      stopOpacityAnimation(win)
+      return
+    }
+    if (progress >= 1) {
+      stopOpacityAnimation(win)
+    }
+  }, OPACITY_FRAME_MS)
+  windowOpacityAnimations.set(win, timer)
 }
 
 function syncAllWindowsOpacity(): void {
@@ -399,8 +456,9 @@ function syncAllWindowsOpacity(): void {
 export function setWindowHover(hoveredValue: boolean, targetWin?: BrowserWindow | null): void {
   const win = targetWin ?? mainWindow
   if (!win || win.isDestroyed()) return
+  if (windowHoverState.get(win) === hoveredValue) return
   windowHoverState.set(win, hoveredValue)
-  syncSingleWindowOpacity(win)
+  syncSingleWindowOpacity(win, true)
 }
 
 export function setWindowPreviewOpacity(opacity: number | null): void {
