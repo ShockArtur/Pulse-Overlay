@@ -75,7 +75,7 @@ export const SECTION_LABELS: Record<WidgetSection, string> = {
 
 export const MESSENGER_SOURCE_LABELS = {
   demo: 'Демо-данные',
-  web: 'Web-сессии',
+  web: 'WEB',
   system: 'Уведомления ОС',
   matrix: 'Matrix / mautrix'
 } as const
