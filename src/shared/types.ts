@@ -226,6 +226,7 @@ export interface WidgetApi {
   app: {
     getInfo: () => Promise<AppInfo>
     checkUpdates: () => Promise<UpdateInfo>
+    installUpdate: (downloadUrl: string) => Promise<void>
     openExternal: (url: string) => Promise<void>
     quit: () => Promise<void>
   }

@@ -1,5 +1,13 @@
 import { app } from 'electron'
+import { execFile, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import type { UpdateInfo } from '../shared/types'
+
+const execFileAsync = promisify(execFile)
 
 const RELEASES_LATEST_URL = 'https://api.github.com/repos/ShockArtur/Pulse-Overlay/releases/latest'
 const REQUEST_TIMEOUT_MS = 8_000
@@ -96,4 +104,95 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
   } finally {
     clearTimeout(timeout)
   }
+}
+
+function isTrustedDownloadUrl(rawUrl: string): boolean {
+  try {
+    const url = new URL(rawUrl)
+    if (url.protocol !== 'https:') return false
+    const host = url.hostname.toLowerCase()
+    return (
+      host === 'github.com' ||
+      host.endsWith('.github.com') ||
+      host.endsWith('.githubusercontent.com')
+    )
+  } catch {
+    return false
+  }
+}
+
+export async function downloadAndInstallUpdate(downloadUrl: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    throw new Error('Автообновление поддерживается только на Windows')
+  }
+  if (!app.isPackaged) {
+    throw new Error('Автообновление доступно только в собранной версии приложения')
+  }
+  if (!isTrustedDownloadUrl(downloadUrl)) {
+    throw new Error('Недоверенный адрес загрузки обновления')
+  }
+
+  const stageDir = await mkdtemp(join(tmpdir(), 'pulse-update-'))
+  const zipPath = join(stageDir, 'update.zip')
+  const extractDir = join(stageDir, 'extracted')
+  await mkdir(extractDir, { recursive: true })
+
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 120_000)
+  try {
+    const response = await fetch(downloadUrl, {
+      signal: controller.signal,
+      redirect: 'follow',
+      headers: { 'user-agent': `PulseOverlay/${app.getVersion()}` }
+    })
+    if (!response.ok) throw new Error(`Ошибка загрузки обновления: HTTP ${response.status}`)
+    const buffer = Buffer.from(await response.arrayBuffer())
+    await writeFile(zipPath, buffer)
+  } finally {
+    clearTimeout(timeout)
+  }
+
+  await execFileAsync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`
+    ],
+    { windowsHide: true, timeout: 60_000 }
+  )
+
+  const exeDir = dirname(process.execPath)
+  const isNestedApp = basename(exeDir).toLowerCase() === 'app'
+  const installRoot = isNestedApp ? dirname(exeDir) : exeDir
+  const hasNestedPayload = existsSync(join(extractDir, 'app', 'Pulse Overlay.exe'))
+  const sourceDir =
+    isNestedApp || !hasNestedPayload ? extractDir : join(extractDir, 'app')
+  const relaunchTarget = existsSync(join(installRoot, 'Pulse Overlay Launcher.exe'))
+    ? join(installRoot, 'Pulse Overlay Launcher.exe')
+    : process.execPath
+
+  const scriptPath = join(stageDir, 'apply-update.cmd')
+  const script = [
+    '@echo off',
+    'setlocal',
+    'timeout /t 2 /nobreak >nul',
+    `robocopy "${sourceDir}" "${installRoot}" /E /IS /IT /R:5 /W:1 >nul`,
+    `start "" "${relaunchTarget}"`,
+    'timeout /t 2 /nobreak >nul',
+    `rmdir /s /q "${stageDir}" >nul 2>&1`
+  ].join('\r\n')
+  await writeFile(scriptPath, script, 'utf8')
+
+  const child = spawn('cmd.exe', ['/d', '/c', scriptPath], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true
+  })
+  child.unref()
+
+  setImmediate(() => {
+    app.quit()
+  })
 }

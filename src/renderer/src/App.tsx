@@ -41,6 +41,8 @@ export default function App(): JSX.Element {
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
   const [updateDismissed, setUpdateDismissed] = useState(false)
+  const [updating, setUpdating] = useState(false)
+  const [updateError, setUpdateError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
   const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
@@ -126,6 +128,22 @@ export default function App(): JSX.Element {
       console.warn('Failed to toggle alwaysOnTop:', error)
     }
   }, [settings])
+
+  const installUpdate = useCallback(async () => {
+    if (!updateInfo || updating) return
+    if (!updateInfo.downloadUrl) {
+      void window.widgetApi.app.openExternal(updateInfo.releaseUrl)
+      return
+    }
+    setUpdating(true)
+    setUpdateError(null)
+    try {
+      await window.widgetApi.app.installUpdate(updateInfo.downloadUrl)
+    } catch (error) {
+      setUpdating(false)
+      setUpdateError(formatIpcError(error, 'Не удалось установить обновление'))
+    }
+  }, [updateInfo, updating])
 
   const hideSection = useCallback(
     async (section: WidgetSection) => {
@@ -345,30 +363,61 @@ export default function App(): JSX.Element {
           onOpenSettings={openSettings}
         />
         {updateInfo?.available && !updateDismissed ? (
-          <div className="flex items-center justify-between gap-2 border-b border-cyan-300/20 bg-cyan-400/10 px-3.5 py-1.5 text-[10px] text-cyan-100">
-            <span className="truncate">
-              Доступно обновление <span className="font-mono font-semibold">v{updateInfo.latestVersion}</span>
-            </span>
-            <div className="flex shrink-0 items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  void window.widgetApi.app.openExternal(updateInfo.releaseUrl)
-                }}
-                className="inline-flex items-center gap-1 rounded-md border border-cyan-300/30 bg-cyan-300/15 px-2 py-0.5 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/25"
-              >
-                <Download size={10} />
-                Скачать
-              </button>
-              <button
-                type="button"
-                onClick={() => setUpdateDismissed(true)}
-                className="flex size-5 items-center justify-center rounded text-cyan-200/70 transition hover:bg-white/10 hover:text-white"
-                aria-label="Скрыть уведомление об обновлении"
-              >
-                <X size={11} />
-              </button>
+          <div className="border-b border-cyan-300/20 bg-cyan-400/10 px-3.5 py-1.5 text-[10px] text-cyan-100">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate">
+                {updating ? (
+                  'Скачиваю и устанавливаю обновление…'
+                ) : (
+                  <>
+                    Доступно обновление{' '}
+                    <span className="font-mono font-semibold">v{updateInfo.latestVersion}</span>
+                  </>
+                )}
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                {updateError ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void window.widgetApi.app.openExternal(updateInfo.releaseUrl)
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-300/35 bg-amber-300/15 px-2 py-0.5 text-[9.5px] font-medium text-amber-100 transition hover:bg-amber-300/25"
+                  >
+                    Открыть релиз
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={updating}
+                    onClick={() => void installUpdate()}
+                    className="inline-flex items-center gap-1 rounded-md border border-cyan-300/30 bg-cyan-300/15 px-2 py-0.5 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/25 disabled:opacity-60"
+                  >
+                    {updating ? (
+                      <RefreshCw size={10} className="animate-spin" />
+                    ) : (
+                      <Download size={10} />
+                    )}
+                    {updating ? 'Обновляю…' : 'Скачать'}
+                  </button>
+                )}
+                {!updating ? (
+                  <button
+                    type="button"
+                    onClick={() => setUpdateDismissed(true)}
+                    className="flex size-5 items-center justify-center rounded text-cyan-200/70 transition hover:bg-white/10 hover:text-white"
+                    aria-label="Скрыть уведомление об обновлении"
+                  >
+                    <X size={11} />
+                  </button>
+                ) : null}
+              </div>
             </div>
+            {updateError ? (
+              <p className="mt-1 truncate text-[9px] text-amber-200/85" title={updateError}>
+                {updateError}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>

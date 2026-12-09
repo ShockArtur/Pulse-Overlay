@@ -8,7 +8,7 @@ import { getNotificationCapabilities } from './integrations'
 import { fetchNews } from './news'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
-import { checkForUpdates } from './updater'
+import { checkForUpdates, downloadAndInstallUpdate } from './updater'
 import {
   fetchWeather,
   parseWeatherLocation,
@@ -181,4 +181,9 @@ export function registerIpcHandlers(store: SettingsStore): void {
   }))
 
   handle('app:check-updates', () => checkForUpdates())
+
+  handle('app:install-update', async (_event, rawUrl) => {
+    if (typeof rawUrl !== 'string') throw new Error('Некорректная ссылка на обновление')
+    await downloadAndInstallUpdate(rawUrl)
+  })
 }
