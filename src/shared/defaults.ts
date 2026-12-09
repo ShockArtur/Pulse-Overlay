@@ -139,7 +139,7 @@ export const ACCENT_THEME_META: Record<
 }
 
 export const RELEASE_NOTES = {
-  version: '0.2.10',
+  version: '0.2.11',
   features: [
     'Мессенджеры: Web-сессии, уведомления ОС Windows (WinRT) или демо-режим с сохранением истории на диск',
     'Новости: безлимитные RSS/Atom-ленты и Telegram-каналы с папками и приоритетами',
