@@ -11,7 +11,8 @@ import {
   MessageCircle,
   MessageSquare,
   MessagesSquare,
-  Send
+  Send,
+  SlidersHorizontal
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { MESSENGER_META } from '../services/notificationService'
@@ -53,6 +54,8 @@ interface MessengerWidgetProps {
   hiddenMessengers?: WebServiceId[]
   dndActive?: boolean
   onToggleView?: () => void
+  onToggleMessenger?: (id: WebServiceId) => void
+  onShowAllMessengers?: () => void
   onOpenSettings: () => void
   detached?: boolean
   onDetach?: () => void
@@ -73,6 +76,8 @@ export function MessengerWidget({
   hiddenMessengers = [],
   dndActive = false,
   onToggleView,
+  onToggleMessenger,
+  onShowAllMessengers,
   onOpenSettings,
   detached = false,
   onDetach,
@@ -83,6 +88,7 @@ export function MessengerWidget({
   const [active, setActive] = useState<MessengerId>('max')
   const [highlightedIds, setHighlightedIds] = useState<Set<string>>(() => new Set())
   const [readIds, setReadIds] = useState<Set<string>>(() => new Set())
+  const [filterOpen, setFilterOpen] = useState(false)
   const seenIdsRef = useRef<Set<string> | null>(null)
   const flashTimersRef = useRef<Set<number>>(new Set())
 
@@ -158,12 +164,77 @@ export function MessengerWidget({
     flashTimersRef.current.add(timer)
   }, [dndActive, snapshot])
 
+  const renderFilterBar = (): JSX.Element | null => {
+    if (!filterOpen || !onToggleMessenger) return null
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.06] bg-black/25 p-1.5">
+        {MESSENGER_META.map((meta) => {
+          const id = meta.id as WebServiceId
+          const visible = !hiddenMessengers.includes(id)
+          const Icon = ICONS[meta.id]
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onToggleMessenger(id)}
+              aria-pressed={visible}
+              title={visible ? `Скрыть ${meta.name}` : `Показать ${meta.name}`}
+              className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border px-1.5 py-1 text-[9px] font-medium transition ${
+                visible
+                  ? 'border-white/15 bg-white/[0.07] text-slate-100'
+                  : 'border-white/[0.04] bg-transparent text-slate-500 opacity-60 hover:opacity-90'
+              }`}
+            >
+              <Icon size={10} style={{ color: visible ? meta.accent : undefined }} />
+              <span className="truncate">{meta.short}</span>
+            </button>
+          )
+        })}
+        {hiddenMessengers.length > 0 && onShowAllMessengers ? (
+          <button
+            type="button"
+            onClick={onShowAllMessengers}
+            className="shrink-0 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-2 py-1 text-[8.5px] font-medium text-cyan-200 transition hover:bg-cyan-300/15"
+            title="Показать все мессенджеры"
+          >
+            Все
+          </button>
+        ) : null}
+      </div>
+    )
+  }
+
+  const filterToggleButton = onToggleMessenger ? (
+    <button
+      type="button"
+      onClick={() => setFilterOpen((value) => !value)}
+      className={`relative flex size-6 items-center justify-center rounded-md transition ${
+        filterOpen || hiddenMessengers.length > 0
+          ? 'bg-cyan-300/10 text-cyan-200 hover:bg-cyan-300/20'
+          : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
+      }`}
+      title={
+        hiddenMessengers.length > 0
+          ? `Фильтр мессенджеров (скрыто: ${hiddenMessengers.length})`
+          : 'Фильтр мессенджеров'
+      }
+      aria-label="Фильтр мессенджеров"
+      aria-expanded={filterOpen}
+    >
+      <SlidersHorizontal size={12} />
+      {hiddenMessengers.length > 0 ? (
+        <span className="absolute right-1 top-1 size-1 rounded-full bg-cyan-300" />
+      ) : null}
+    </button>
+  ) : null
+
   if (!activeFeed) {
     return (
       <section className="glass-card animate-rise-in px-3 pb-2 pt-2.5">
         <SectionHeader
           icon={<MessagesSquare size={14} />}
           title="Мессенджеры"
+          extraAction={filterToggleButton}
           onRefresh={retry}
           refreshing={snapshot.connecting}
           refreshTitle="Переподключить источник"
@@ -173,18 +244,30 @@ export function MessengerWidget({
           onHide={detached ? undefined : onHide}
           hideTitle="Скрыть блок «Мессенджеры»"
         />
+        {renderFilterBar()}
         <div className="flex min-h-[148px] flex-col items-center justify-center px-4 text-center">
-          <p className="text-[11px] font-medium text-slate-300">Все вкладки скрыты</p>
+          <p className="text-[11px] font-medium text-slate-300">Все мессенджеры скрыты</p>
           <p className="mt-1 max-w-[260px] text-[9.5px] leading-relaxed text-slate-500">
-            Верните нужные мессенджеры в настройках — сессии и уведомления продолжат работать.
+            Включите нужные мессенджеры фильтром выше или в настройках — сессии и уведомления продолжат работать.
           </p>
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="mt-2 rounded-lg border border-cyan-300/20 bg-cyan-300/[0.08] px-2.5 py-1 text-[9px] font-medium text-cyan-100 transition hover:bg-cyan-300/[0.14]"
-          >
-            Настроить вкладки
-          </button>
+          <div className="mt-2 flex items-center gap-1.5">
+            {onShowAllMessengers ? (
+              <button
+                type="button"
+                onClick={onShowAllMessengers}
+                className="rounded-lg border border-cyan-300/25 bg-cyan-300/15 px-2.5 py-1 text-[9px] font-medium text-cyan-100 transition hover:bg-cyan-300/25"
+              >
+                Показать все
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[9px] font-medium text-slate-300 transition hover:bg-white/[0.08]"
+            >
+              Настройки
+            </button>
+          </div>
         </div>
       </section>
     )
@@ -265,6 +348,7 @@ export function MessengerWidget({
         }
         extraAction={
           <>
+            {filterToggleButton}
             {onToggleView ? (
               <button
                 type="button"
@@ -300,6 +384,8 @@ export function MessengerWidget({
         hideTitle="Скрыть блок «Мессенджеры»"
       />
 
+      {renderFilterBar()}
+
       {!isFeed && !tabsCollapsed ? (
         <div
           role="tablist"
@@ -316,7 +402,7 @@ export function MessengerWidget({
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setActive(feed.meta.id)}
-                className={`group relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg py-1 text-[9px] font-medium transition ${
+                className={`group relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg px-1.5 py-1 text-[9px] font-medium transition-all duration-200 ${
                   selected ? 'text-white' : 'text-slate-500 hover:text-slate-300'
                 }`}
                 style={

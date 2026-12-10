@@ -23,6 +23,7 @@ import type {
   Settings,
   UpdateInfo,
   UpdateProgress,
+  WebServiceId,
   WidgetSection,
   ZodiacSign
 } from '../../shared/types'
@@ -254,6 +255,33 @@ export default function App(): JSX.Element {
       setSettings(saved)
     } catch (error) {
       console.warn('Failed to toggle messengerView:', error)
+    }
+  }, [settings])
+
+  const toggleHiddenMessenger = useCallback(
+    async (id: WebServiceId) => {
+      if (!settings) return
+      const current = settings.hiddenMessengers ?? []
+      const next = current.includes(id)
+        ? current.filter((value) => value !== id)
+        : [...current, id]
+      try {
+        const saved = await window.widgetApi.settings.save({ hiddenMessengers: next })
+        setSettings(saved)
+      } catch (error) {
+        console.warn('Failed to toggle hidden messenger:', error)
+      }
+    },
+    [settings]
+  )
+
+  const showAllMessengers = useCallback(async () => {
+    if (!settings) return
+    try {
+      const saved = await window.widgetApi.settings.save({ hiddenMessengers: [] })
+      setSettings(saved)
+    } catch (error) {
+      console.warn('Failed to show all messengers:', error)
     }
   }, [settings])
 
@@ -520,6 +548,8 @@ export default function App(): JSX.Element {
             hiddenMessengers={settings.hiddenMessengers}
             dndActive={dndStatus.active}
             onToggleView={() => void toggleMessengerView()}
+            onToggleMessenger={(id) => void toggleHiddenMessenger(id)}
+            onShowAllMessengers={() => void showAllMessengers()}
             onOpenSettings={openSettings}
             {...commonProps}
           />

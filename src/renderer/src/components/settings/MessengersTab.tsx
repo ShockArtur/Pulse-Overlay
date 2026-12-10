@@ -153,7 +153,7 @@ export function MessengersTab({ draft, setDraft, onError }: MessengersTabProps):
 
       <section>
         <div className="mb-2 flex items-center justify-between gap-2">
-          <SectionTitle className="">Вкладки мессенджеров</SectionTitle>
+          <SectionTitle className="">Видимые мессенджеры</SectionTitle>
           <button
             type="button"
             onClick={() => setDraft({ ...draft, hiddenMessengers: [] })}
@@ -186,7 +186,7 @@ export function MessengersTab({ draft, setDraft, onError }: MessengersTabProps):
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[10px]">{WEB_SERVICE_META[id].name}</span>
                   <span className="block text-[8px] text-slate-600">
-                    {hidden ? 'скрыта' : 'показана'}
+                    {hidden ? 'скрыт' : 'показан'}
                   </span>
                 </span>
               </button>
@@ -194,8 +194,8 @@ export function MessengersTab({ draft, setDraft, onError }: MessengersTabProps):
           })}
         </div>
         <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
-          Скрытые вкладки не отображаются в блоке «Мессенджеры». Сами web-сессии при этом остаются
-          подключёнными.
+          Скрытые мессенджеры не отображаются ни во вкладках, ни в единой ленте. Вкладки автоматически
+          растягиваются на доступную ширину, а web-сессии продолжают работать.
         </p>
       </section>
 
