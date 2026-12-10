@@ -87,7 +87,7 @@ export function Header({
             pomodoro.justFinished
               ? 'animate-pulse bg-emerald-400/20 text-emerald-200'
               : pomodoro.running
-                ? pomodoro.phase === 'focus'
+                ? pomodoro.mode === 'timer' || pomodoro.phase === 'focus'
                   ? 'bg-cyan-300/10 text-cyan-200'
                   : 'bg-emerald-300/10 text-emerald-200'
                 : pomodoro.isPaused
@@ -96,10 +96,14 @@ export function Header({
           }`}
           title={
             pomodoro.running || pomodoro.isPaused
-              ? `Помодоро (${pomodoro.phase === 'focus' ? 'Фокус' : 'Перерыв'}): ${formatCountdown(pomodoro.remainingMs)}`
-              : 'Таймер Помодоро'
+              ? `${
+                  pomodoro.mode === 'timer'
+                    ? 'Таймер'
+                    : `Помодоро (${pomodoro.phase === 'focus' ? 'Фокус' : 'Перерыв'})`
+                }: ${formatCountdown(pomodoro.remainingMs)}`
+              : 'Таймер и Помодоро'
           }
-          aria-label="Таймер Помодоро"
+          aria-label="Таймер и Помодоро"
         >
           <Timer size={13} className={pomodoro.running || pomodoro.isPaused ? '' : 'opacity-70'} />
           {pomodoro.running || pomodoro.isPaused ? (
