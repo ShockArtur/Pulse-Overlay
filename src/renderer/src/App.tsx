@@ -48,11 +48,13 @@ import { HoroscopeWidget } from './components/HoroscopeWidget'
 import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
 import { OnboardingModal } from './components/OnboardingModal'
+import { PomodoroModal } from './components/PomodoroModal'
 import { ResizeHandles } from './components/ResizeHandles'
 import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
 import { TrafficWidget } from './components/TrafficWidget'
 import { WhatsNewModal } from './components/WhatsNewModal'
+import { usePomodoro } from './hooks/usePomodoro'
 import { formatHotkey, formatIpcError } from './utils/format'
 
 const hasBridge = typeof window !== 'undefined' && typeof window.widgetApi !== 'undefined'
@@ -80,6 +82,8 @@ export default function App(): JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [horoscopeOpen, setHoroscopeOpen] = useState(false)
   const [dndMenuOpen, setDndMenuOpen] = useState(false)
+  const [pomodoroMenuOpen, setPomodoroMenuOpen] = useState(false)
+  const pomodoro = usePomodoro()
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
@@ -665,7 +669,17 @@ export default function App(): JSX.Element {
           onOpenSettings={openSettings}
           dndStatus={dndStatus}
           dndMenuOpen={dndMenuOpen}
-          onToggleDndMenu={() => setDndMenuOpen((prev) => !prev)}
+          onToggleDndMenu={() => {
+            setPomodoroMenuOpen(false)
+            setDndMenuOpen((prev) => !prev)
+          }}
+          pomodoro={pomodoro}
+          pomodoroMenuOpen={pomodoroMenuOpen}
+          onTogglePomodoroMenu={() => {
+            setDndMenuOpen(false)
+            pomodoro.clearFinishedFlag()
+            setPomodoroMenuOpen((prev) => !prev)
+          }}
         />
         {lastUpdateError ? (
           <div className="border-b border-rose-300/25 bg-rose-500/15 px-3.5 py-1.5 text-[10px] text-rose-100">
@@ -968,6 +982,10 @@ export default function App(): JSX.Element {
           onOpenSettings={openSettings}
           onClose={() => setDndMenuOpen(false)}
         />
+      ) : null}
+
+      {pomodoroMenuOpen ? (
+        <PomodoroModal pomodoro={pomodoro} onClose={() => setPomodoroMenuOpen(false)} />
       ) : null}
 
       {settingsOpen ? (

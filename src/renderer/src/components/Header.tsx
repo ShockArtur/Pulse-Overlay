@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { JSX } from 'react'
-import { Activity, BellOff, Minus, Moon, Pin, Settings2, X } from 'lucide-react'
+import { Activity, BellOff, Minus, Moon, Pin, Settings2, Timer, X } from 'lucide-react'
 import type { DndStatus } from '../../../shared/types'
+import { formatCountdown, type PomodoroController } from '../hooks/usePomodoro'
 import { formatClock } from '../utils/format'
 
 interface HeaderProps {
@@ -11,6 +12,9 @@ interface HeaderProps {
   dndStatus: DndStatus
   dndMenuOpen: boolean
   onToggleDndMenu: () => void
+  pomodoro: PomodoroController
+  pomodoroMenuOpen: boolean
+  onTogglePomodoroMenu: () => void
 }
 
 export function Header({
@@ -19,7 +23,10 @@ export function Header({
   onOpenSettings,
   dndStatus,
   dndMenuOpen,
-  onToggleDndMenu
+  onToggleDndMenu,
+  pomodoro,
+  pomodoroMenuOpen,
+  onTogglePomodoroMenu
 }: HeaderProps): JSX.Element {
   const [clock, setClock] = useState(() => formatClock())
   const [confirmQuit, setConfirmQuit] = useState(false)
@@ -69,6 +76,38 @@ export function Header({
 
       <div className="no-drag flex items-center gap-1">
         <span className="mr-1 font-mono text-[11px] tabular-nums text-slate-300">{clock}</span>
+        <button
+          type="button"
+          onClick={onTogglePomodoroMenu}
+          aria-pressed={pomodoro.running}
+          aria-expanded={pomodoroMenuOpen}
+          className={`relative flex h-7 items-center justify-center gap-1 rounded-lg transition hover:bg-white/[0.07] active:scale-95 ${
+            pomodoro.running || pomodoro.isPaused ? 'px-1.5' : 'w-7'
+          } ${
+            pomodoro.justFinished
+              ? 'animate-pulse bg-emerald-400/20 text-emerald-200'
+              : pomodoro.running
+                ? pomodoro.phase === 'focus'
+                  ? 'bg-cyan-300/10 text-cyan-200'
+                  : 'bg-emerald-300/10 text-emerald-200'
+                : pomodoro.isPaused
+                  ? 'bg-amber-300/10 text-amber-200'
+                  : 'text-slate-400 hover:text-slate-200'
+          }`}
+          title={
+            pomodoro.running || pomodoro.isPaused
+              ? `Помодоро (${pomodoro.phase === 'focus' ? 'Фокус' : 'Перерыв'}): ${formatCountdown(pomodoro.remainingMs)}`
+              : 'Таймер Помодоро'
+          }
+          aria-label="Таймер Помодоро"
+        >
+          <Timer size={13} className={pomodoro.running || pomodoro.isPaused ? '' : 'opacity-70'} />
+          {pomodoro.running || pomodoro.isPaused ? (
+            <span className="font-mono text-[10px] font-medium tabular-nums">
+              {formatCountdown(pomodoro.remainingMs)}
+            </span>
+          ) : null}
+        </button>
         <button
           type="button"
           onClick={onToggleDndMenu}
