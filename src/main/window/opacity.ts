@@ -1,5 +1,6 @@
 import { nativeTheme } from 'electron';
 import type { BrowserWindow } from 'electron';
+import { release } from 'node:os';
 import type { ResolvedTheme, ThemeMode } from '../../shared/types';
 import { broadcastToOverlayWindows } from './broadcast';
 import { windowState } from './state';
@@ -10,6 +11,21 @@ const OPACITY_FRAME_MS = 16;
 
 let themeWatcherRegistered = false;
 
+export function isWindows11(): boolean {
+  if (process.platform !== 'win32') return false;
+  const parts = release().split('.');
+  const build = Number.parseInt(parts[2] ?? '0', 10);
+  return Number.isFinite(build) && build >= 22000;
+}
+
+export function isGlassBackdropActive(): boolean {
+  return (
+    isWindows11() &&
+    (windowState.currentBackdropMaterial === 'mica' ||
+      windowState.currentBackdropMaterial === 'acrylic')
+  );
+}
+
 export function resolveTheme(mode: ThemeMode = windowState.currentThemeMode): ResolvedTheme {
   if (mode === 'light') return 'light';
   if (mode === 'dark') return 'dark';
@@ -19,23 +35,26 @@ export function resolveTheme(mode: ThemeMode = windowState.currentThemeMode): Re
 export function applyWindowAppearance(win: BrowserWindow): void {
   if (win.isDestroyed()) return;
   const resolved = resolveTheme(windowState.currentThemeMode);
-  const isGlass =
-    process.platform === 'win32' &&
-    (windowState.currentBackdropMaterial === 'mica' ||
-      windowState.currentBackdropMaterial === 'acrylic');
+  const isGlass = isGlassBackdropActive();
 
   try {
     if (isGlass) {
       const material: 'mica' | 'acrylic' =
         windowState.currentBackdropMaterial === 'mica' ? 'mica' : 'acrylic';
+      // Clear any custom Win32 region (SetWindowRgn) — it disables DWM Mica/Acrylic on Windows 11.
+      try {
+        win.setShape([]);
+      } catch {
+        // Ignore if unsupported.
+      }
       win.setBackgroundColor('#00000000');
       win.setBackgroundMaterial(material);
     } else {
-      if (process.platform === 'win32') {
+      if (isWindows11()) {
         try {
           win.setBackgroundMaterial('none');
         } catch {
-          // Ignore on Windows 10 or unsupported builds.
+          // Ignore on unsupported builds.
         }
       }
       win.setBackgroundColor(resolved === 'light' ? '#eef2f7' : '#0b111e');

@@ -165,6 +165,7 @@ a {
 
 [data-backdrop='mica'] .widget-shell,
 [data-backdrop='acrylic'] .widget-shell {
+  border-radius: 8px;
   background:
     radial-gradient(120% 90% at 0% 0%, var(--glow-primary), transparent 55%),
     radial-gradient(100% 80% at 100% 8%, var(--glow-secondary), transparent 52%),

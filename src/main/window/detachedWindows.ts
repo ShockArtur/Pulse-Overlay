@@ -16,7 +16,13 @@ import {
   cursorDisplay,
   hasVisibleArea,
 } from './geometry';
-import { applyAlwaysOnTop, applyWindowAppearance, syncSingleWindowOpacity } from './opacity';
+import {
+  applyAlwaysOnTop,
+  applyWindowAppearance,
+  isGlassBackdropActive,
+  isWindows11,
+  syncSingleWindowOpacity,
+} from './opacity';
 import { resourcePath, windowState } from './state';
 
 const sourceWindows = new Set<BrowserWindow>();
@@ -172,6 +178,8 @@ function createDetachedWindow(section: WidgetSection, settings: Settings): Brows
   const iconPath = resourcePath('icon.png');
   const preloadPath = join(__dirname, '../preload/index.js');
 
+  const win11 = isWindows11();
+  const isGlass = isGlassBackdropActive();
   const win = new BrowserWindow({
     ...bounds,
     minWidth: MIN_DETACHED_WIDTH,
@@ -179,9 +187,15 @@ function createDetachedWindow(section: WidgetSection, settings: Settings): Brows
     minHeight: MIN_DETACHED_HEIGHT,
     maxHeight: MAX_WINDOW_HEIGHT,
     frame: false,
-    thickFrame: false,
+    thickFrame: win11,
     transparent: false,
-    backgroundColor: '#0b111e',
+    backgroundColor: isGlass ? '#00000000' : '#0b111e',
+    ...(isGlass
+      ? {
+          backgroundMaterial:
+            windowState.currentBackdropMaterial === 'mica' ? 'mica' : 'acrylic',
+        }
+      : {}),
     show: false,
     resizable: true,
     movable: true,
@@ -189,9 +203,9 @@ function createDetachedWindow(section: WidgetSection, settings: Settings): Brows
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
-    hasShadow: false,
+    hasShadow: win11,
     autoHideMenuBar: true,
-    roundedCorners: false,
+    roundedCorners: win11,
     title: `Pulse — ${SECTION_LABELS[section]}`,
     ...(existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {

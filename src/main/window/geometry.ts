@@ -12,6 +12,7 @@ import {
   WINDOW_HEIGHT,
 } from '../../shared/defaults';
 import type { Corner, WidgetSection, WindowBounds } from '../../shared/types';
+import { isGlassBackdropActive } from './opacity';
 import { getSectionForWindow, windowState } from './state';
 
 export const EDGE_MARGIN = 16;
@@ -24,6 +25,8 @@ export function clampInt(value: number, min: number, max: number): number {
 
 export function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): void {
   if (win.isDestroyed()) return;
+  // Windows 11 DWM Mica/Acrylic breaks when a custom SetWindowRgn (setShape) is applied.
+  if (isGlassBackdropActive()) return;
   const { width, height } = win.getBounds();
   if (width <= radius * 2 || height <= radius * 2) return;
 

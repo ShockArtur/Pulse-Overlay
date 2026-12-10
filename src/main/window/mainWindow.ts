@@ -34,6 +34,8 @@ import {
   applyAlwaysOnTop,
   applyWindowAppearance,
   ensureThemeWatcher,
+  isGlassBackdropActive,
+  isWindows11,
   resolveTheme,
   syncAllWindowsOpacity,
   syncSingleWindowOpacity,
@@ -128,6 +130,7 @@ export function applyWindowSettings(settings: Settings, reposition = false): voi
   const { mainWindow } = windowState;
   if (mainWindow && !mainWindow.isDestroyed()) {
     applyWindowAppearance(mainWindow);
+    applyRoundedShape(mainWindow);
     applyAlwaysOnTop(mainWindow, settings.alwaysOnTop);
 
     if (reposition) {
@@ -168,6 +171,8 @@ export function applyWindowSettings(settings: Settings, reposition = false): voi
   }
 
   for (const win of windowState.detachedWindows.values()) {
+    applyWindowAppearance(win);
+    applyRoundedShape(win);
     applyAlwaysOnTop(win, settings.alwaysOnTop);
   }
 }
@@ -207,6 +212,8 @@ export function createMainWindow(
   const iconPath = resourcePath('icon.png');
   const preloadPath = join(__dirname, '../preload/index.js');
 
+  const win11 = isWindows11();
+  const isGlass = isGlassBackdropActive();
   const win = new BrowserWindow({
     ...bounds,
     minWidth: MIN_WINDOW_WIDTH,
@@ -214,9 +221,15 @@ export function createMainWindow(
     minHeight: MIN_WINDOW_HEIGHT,
     maxHeight: MAX_WINDOW_HEIGHT,
     frame: false,
-    thickFrame: false,
+    thickFrame: win11,
     transparent: false,
-    backgroundColor: '#0b111e',
+    backgroundColor: isGlass ? '#00000000' : '#0b111e',
+    ...(isGlass
+      ? {
+          backgroundMaterial:
+            windowState.currentBackdropMaterial === 'mica' ? 'mica' : 'acrylic',
+        }
+      : {}),
     show: false,
     resizable: true,
     movable: true,
@@ -224,9 +237,9 @@ export function createMainWindow(
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: false,
-    hasShadow: false,
+    hasShadow: win11,
     autoHideMenuBar: true,
-    roundedCorners: false,
+    roundedCorners: win11,
     title: 'Pulse Overlay',
     ...(existsSync(iconPath) ? { icon: iconPath } : {}),
     webPreferences: {
