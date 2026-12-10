@@ -36,7 +36,7 @@ const patch = `(() => {
       : undefined;
     WrappedNotification.maxActions = NativeNotification.maxActions;
     Object.defineProperty(WrappedNotification, 'permission', {
-      get: () => NativeNotification.permission
+      get: () => (NativeNotification.permission === 'denied' ? 'denied' : 'granted')
     });
     Object.defineProperty(window, 'Notification', {
       configurable: true,

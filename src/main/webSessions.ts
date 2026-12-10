@@ -175,7 +175,21 @@ export async function openWebSession(
     const resolvedTitle = title ?? window.webContents.getTitle()
     const unread = parseUnreadFromTitle(resolvedTitle)
     if (unread !== runtime.unread) {
+      const prevUnread = runtime.unread
       runtime.unread = unread
+      const now = Date.now()
+      if (unread > prevUnread && now - runtime.lastNotificationTime > 2_000) {
+        const msg: WebMessage = {
+          id: `${id}-unread-${now}-${++notificationCounter}`,
+          title: meta.name,
+          body: unread === 1 ? 'Новое сообщение' : `Новых сообщений: ${unread}`,
+          receivedAt: new Date(now).toISOString()
+        }
+        runtime.messages = [msg, ...runtime.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
+        runtime.lastNotificationAt = msg.receivedAt
+        runtime.lastNotificationTime = now
+        pushWebMessage(id, msg)
+      }
       sendUpdate()
     }
   }
