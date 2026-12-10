@@ -18,12 +18,14 @@ import {
 } from 'lucide-react'
 import type {
   AccentTheme,
+  BackdropMaterial,
   Corner,
   MessengerSource,
   NewsGroup,
   NewsPriority,
   NotificationCapabilities,
   Settings,
+  ThemeMode,
   UpdateInfo,
   WeatherCity,
   WebServiceId,
@@ -460,6 +462,8 @@ export function SettingsModal({
         zodiacSign: draft.zodiacSign,
         opacity: draft.opacity,
         accentTheme: draft.accentTheme,
+        themeMode: draft.themeMode ?? 'system',
+        backdropMaterial: draft.backdropMaterial ?? 'solid',
         alwaysOnTop: draft.alwaysOnTop,
         corner: draft.corner,
         windowWidth: draft.windowWidth ?? WINDOW_WIDTH,
@@ -740,6 +744,67 @@ export function SettingsModal({
                         className="size-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: meta.color }}
                       />
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="mt-2.5">
+              <p className="mb-1.5 text-[10px] text-slate-400">Тема оформления</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'system', label: 'Как в Windows' },
+                    { id: 'dark', label: 'Тёмная' },
+                    { id: 'light', label: 'Светлая' }
+                  ] as Array<{ id: ThemeMode; label: string }>
+                ).map((item) => {
+                  const selected = (draft.themeMode ?? 'system') === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, themeMode: item.id })}
+                      className={`rounded-lg border px-2 py-1.5 text-[9.5px] transition ${
+                        selected
+                          ? 'border-cyan-300/30 bg-cyan-300/[0.08] font-medium text-cyan-100'
+                          : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="mt-2.5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <p className="text-[10px] text-slate-400">Эффект стекла (Windows 11)</p>
+                <span className="text-[8px] text-slate-500">Mica / Acrylic</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'solid', label: 'Обычный' },
+                    { id: 'mica', label: 'Mica' },
+                    { id: 'acrylic', label: 'Acrylic' }
+                  ] as Array<{ id: BackdropMaterial; label: string }>
+                ).map((item) => {
+                  const selected = (draft.backdropMaterial ?? 'solid') === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, backdropMaterial: item.id })}
+                      className={`rounded-lg border px-2 py-1.5 text-[9.5px] transition ${
+                        selected
+                          ? 'border-cyan-300/30 bg-cyan-300/[0.08] font-medium text-cyan-100'
+                          : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      {item.label}
                     </button>
                   )
                 })}

@@ -3,17 +3,20 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   ACCENT_THEMES,
+  BACKDROP_MATERIALS,
   CORNERS,
   MESSENGER_SOURCES,
   MESSENGER_VIEWS,
   NEWS_PRIORITIES,
   SYSTEM_NOTIFICATION_FILTERS,
+  THEME_MODES,
   WEB_SERVICES,
   WIDGET_SECTIONS,
   ZODIAC_SIGNS
 } from '../shared/types'
 import type {
   AccentTheme,
+  BackdropMaterial,
   Corner,
   DetachedWindowConfig,
   MessengerSource,
@@ -22,6 +25,7 @@ import type {
   NewsPriority,
   Settings,
   SystemNotificationFilter,
+  ThemeMode,
   WebServiceId,
   WidgetSection,
   WindowBounds,
@@ -292,6 +296,12 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
     accentTheme: isOneOf(ACCENT_THEMES, candidate.accentTheme)
       ? (candidate.accentTheme as AccentTheme)
       : base.accentTheme,
+    themeMode: isOneOf(THEME_MODES, candidate.themeMode)
+      ? (candidate.themeMode as ThemeMode)
+      : (base.themeMode ?? 'system'),
+    backdropMaterial: isOneOf(BACKDROP_MATERIALS, candidate.backdropMaterial)
+      ? (candidate.backdropMaterial as BackdropMaterial)
+      : (base.backdropMaterial ?? 'solid'),
     alwaysOnTop:
       typeof candidate.alwaysOnTop === 'boolean' ? candidate.alwaysOnTop : base.alwaysOnTop,
     corner: isOneOf(CORNERS, candidate.corner) ? (candidate.corner as Corner) : base.corner,

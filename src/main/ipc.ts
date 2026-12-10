@@ -30,6 +30,7 @@ import {
   openSettingsInMainWindow,
   resetWindowPosition,
   resizeWindowToContent,
+  resolveTheme,
   setOverlayWindowBounds,
   setWindowHover,
   setWindowPreviewOpacity,
@@ -521,6 +522,8 @@ export function registerIpcHandlers(store: SettingsStore): void {
     const target = resolveLoginLaunchTarget()
     return app.getLoginItemSettings({ path: target.path, args: target.args }).openAtLogin
   })
+
+  handle('app:get-resolved-theme', () => resolveTheme(store.get().themeMode ?? 'system'))
 
   handle('app:set-auto-launch', (_event, rawEnabled) => {
     if (typeof rawEnabled !== 'boolean') throw new Error('Некорректное значение автозапуска')

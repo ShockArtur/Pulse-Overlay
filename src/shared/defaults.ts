@@ -173,6 +173,8 @@ export function createDefaultSettings(): Settings {
     zodiacSign: 'leo',
     opacity: 0.92,
     accentTheme: 'cyan',
+    themeMode: 'system',
+    backdropMaterial: 'solid',
     alwaysOnTop: true,
     corner: 'top-right',
     windowPosition: null,

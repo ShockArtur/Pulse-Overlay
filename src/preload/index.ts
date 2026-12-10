@@ -91,6 +91,7 @@ const api: WidgetApi = {
     getInfo: () => ipcRenderer.invoke('app:get-info'),
     getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),
     setAutoLaunch: (enabled) => ipcRenderer.invoke('app:set-auto-launch', enabled),
+    getResolvedTheme: () => ipcRenderer.invoke('app:get-resolved-theme'),
     checkUpdates: () => ipcRenderer.invoke('app:check-updates'),
     installUpdate: (downloadUrl) => ipcRenderer.invoke('app:install-update', downloadUrl),
     openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
@@ -101,6 +102,12 @@ const api: WidgetApi = {
       const listener = (): void => callback()
       ipcRenderer.on('ui:open-settings', listener)
       return () => ipcRenderer.removeListener('ui:open-settings', listener)
+    },
+    onThemeChanged: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, theme: Parameters<typeof callback>[0]) =>
+        callback(theme)
+      ipcRenderer.on('theme:changed', listener)
+      return () => ipcRenderer.removeListener('theme:changed', listener)
     }
   }
 }

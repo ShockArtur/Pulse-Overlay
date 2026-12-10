@@ -1,4 +1,4 @@
-import { app, BrowserWindow, screen, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 import type { Display, Rectangle } from 'electron'
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -17,7 +17,15 @@ import {
   WINDOW_WIDTH
 } from '../shared/defaults'
 import { WIDGET_SECTIONS } from '../shared/types'
-import type { Corner, Settings, WidgetSection, WindowBounds } from '../shared/types'
+import type {
+  BackdropMaterial,
+  Corner,
+  ResolvedTheme,
+  Settings,
+  ThemeMode,
+  WidgetSection,
+  WindowBounds
+} from '../shared/types'
 
 const EDGE_MARGIN = 16
 const MIN_CONTENT_HEIGHT = 160
@@ -78,6 +86,54 @@ let currentCorner: Corner = 'top-right'
 let currentWidth = WINDOW_WIDTH
 let currentFixedHeight: number | null = null
 let lastAutoContentHeight = WINDOW_HEIGHT
+let currentThemeMode: ThemeMode = 'system'
+let currentBackdropMaterial: BackdropMaterial = 'solid'
+let themeWatcherRegistered = false
+
+export function resolveTheme(mode: ThemeMode = currentThemeMode): ResolvedTheme {
+  if (mode === 'light') return 'light'
+  if (mode === 'dark') return 'dark'
+  return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+}
+
+function applyWindowAppearance(win: BrowserWindow): void {
+  if (win.isDestroyed()) return
+  const resolved = resolveTheme(currentThemeMode)
+  const isGlass =
+    process.platform === 'win32' &&
+    (currentBackdropMaterial === 'mica' || currentBackdropMaterial === 'acrylic')
+
+  try {
+    if (isGlass) {
+      const material: 'mica' | 'acrylic' =
+        currentBackdropMaterial === 'mica' ? 'mica' : 'acrylic'
+      win.setBackgroundColor('#00000000')
+      win.setBackgroundMaterial(material)
+    } else {
+      if (process.platform === 'win32') {
+        try {
+          win.setBackgroundMaterial('none')
+        } catch {
+          // Ignore on Windows 10 or unsupported builds.
+        }
+      }
+      win.setBackgroundColor(resolved === 'light' ? '#eef2f7' : '#0b111e')
+    }
+  } catch (error) {
+    console.warn('[window] Не удалось применить тему/материал фона:', error)
+  }
+}
+
+function ensureThemeWatcher(): void {
+  if (themeWatcherRegistered) return
+  themeWatcherRegistered = true
+  nativeTheme.on('updated', () => {
+    const resolved = resolveTheme(currentThemeMode)
+    if (mainWindow && !mainWindow.isDestroyed()) applyWindowAppearance(mainWindow)
+    for (const win of detachedWindows.values()) applyWindowAppearance(win)
+    broadcastToOverlayWindows('theme:changed', resolved)
+  })
+}
 
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow
@@ -482,6 +538,11 @@ export function applyWindowSettings(settings: Settings, reposition = false): voi
   currentOpacity = settings.opacity
   currentCorner = settings.corner
   currentAlwaysOnTop = settings.alwaysOnTop
+  currentThemeMode = settings.themeMode ?? 'system'
+  currentBackdropMaterial = settings.backdropMaterial ?? 'solid'
+  nativeTheme.themeSource = currentThemeMode
+  const resolved = resolveTheme(currentThemeMode)
+  broadcastToOverlayWindows('theme:changed', resolved)
   currentWidth = clampInt(settings.windowWidth ?? WINDOW_WIDTH, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH)
   currentFixedHeight =
     typeof settings.windowHeight === 'number' && Number.isFinite(settings.windowHeight)
@@ -491,6 +552,7 @@ export function applyWindowSettings(settings: Settings, reposition = false): voi
   syncAllWindowsOpacity()
 
   if (mainWindow && !mainWindow.isDestroyed()) {
+    applyWindowAppearance(mainWindow)
     applyAlwaysOnTop(mainWindow, settings.alwaysOnTop)
 
     if (reposition) {
@@ -661,6 +723,7 @@ function createDetachedWindow(section: WidgetSection, settings: Settings): Brows
   })
 
   win.setMenuBarVisibility(false)
+  applyWindowAppearance(win)
   applyAlwaysOnTop(win, settings.alwaysOnTop)
   syncSingleWindowOpacity(win)
 
@@ -761,6 +824,7 @@ export function syncDetachedWindows(settings: Settings): void {
           detachedManualHeights.delete(section)
         }
         applyAlwaysOnTop(existing, settings.alwaysOnTop)
+        applyWindowAppearance(existing)
         syncSingleWindowOpacity(existing)
       }
     } else if (existing) {
@@ -858,6 +922,10 @@ export function createMainWindow(
   currentOpacity = settings.opacity
   currentCorner = settings.corner
   currentAlwaysOnTop = settings.alwaysOnTop
+  currentThemeMode = settings.themeMode ?? 'system'
+  currentBackdropMaterial = settings.backdropMaterial ?? 'solid'
+  nativeTheme.themeSource = currentThemeMode
+  ensureThemeWatcher()
   currentWidth = clampInt(settings.windowWidth ?? WINDOW_WIDTH, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH)
   currentFixedHeight =
     typeof settings.windowHeight === 'number' && Number.isFinite(settings.windowHeight)
@@ -928,6 +996,7 @@ export function createMainWindow(
   })
 
   window.setMenuBarVisibility(false)
+  applyWindowAppearance(window)
   applyAlwaysOnTop(window, settings.alwaysOnTop)
   window.setOpacity(settings.opacity)
 

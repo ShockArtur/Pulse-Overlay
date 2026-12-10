@@ -15,7 +15,7 @@ import {
   X
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { AccentTheme, DndStatus, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
+import type { AccentTheme, DndStatus, ResolvedTheme, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
 import {
   DEFAULT_MESSENGER_FEED_LIMIT,
@@ -76,6 +76,7 @@ export default function App(): JSX.Element {
   const [updating, setUpdating] = useState(false)
   const [updateError, setUpdateError] = useState<string | null>(null)
   const [previewAccent, setPreviewAccent] = useState<AccentTheme | null>(null)
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('dark')
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
   const [draggedSection, setDraggedSection] = useState<WidgetSection | null>(null)
@@ -140,9 +141,17 @@ export default function App(): JSX.Element {
   }, [])
 
   useEffect(() => {
+    if (!hasBridge) return
+    void window.widgetApi.app.getResolvedTheme().then(setResolvedTheme).catch(() => undefined)
+    return window.widgetApi.events.onThemeChanged(setResolvedTheme)
+  }, [])
+
+  useEffect(() => {
     const accent = previewAccent ?? settings?.accentTheme ?? 'cyan'
     document.documentElement.dataset.accent = accent
-  }, [previewAccent, settings?.accentTheme])
+    document.documentElement.dataset.theme = resolvedTheme
+    document.documentElement.dataset.backdrop = settings?.backdropMaterial ?? 'solid'
+  }, [previewAccent, resolvedTheme, settings?.accentTheme, settings?.backdropMaterial])
 
   useEffect(() => {
     if (!hasBridge || detachedSection) return

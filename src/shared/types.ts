@@ -45,6 +45,16 @@ export const ACCENT_THEMES = ['cyan', 'violet', 'emerald', 'amber', 'rose'] as c
 
 export type AccentTheme = (typeof ACCENT_THEMES)[number]
 
+export const THEME_MODES = ['system', 'dark', 'light'] as const
+
+export type ThemeMode = (typeof THEME_MODES)[number]
+
+export type ResolvedTheme = 'dark' | 'light'
+
+export const BACKDROP_MATERIALS = ['solid', 'mica', 'acrylic'] as const
+
+export type BackdropMaterial = (typeof BACKDROP_MATERIALS)[number]
+
 export const NEWS_PRIORITIES = ['high', 'normal', 'low'] as const
 
 export type NewsPriority = (typeof NEWS_PRIORITIES)[number]
@@ -203,6 +213,10 @@ export interface Settings {
   opacity: number
   /** Accent color theme for the widget shell and controls. */
   accentTheme: AccentTheme
+  /** Color theme mode: follow Windows ('system'), 'dark', or 'light'. */
+  themeMode?: ThemeMode
+  /** Window backdrop material on Windows 11 ('solid' | 'mica' | 'acrylic'). */
+  backdropMaterial?: BackdropMaterial
   alwaysOnTop: boolean
   /** Corner used on first launch and by “reset position”. */
   corner: Corner
@@ -414,6 +428,7 @@ export interface WidgetApi {
     getInfo: () => Promise<AppInfo>
     getAutoLaunch: () => Promise<boolean>
     setAutoLaunch: (enabled: boolean) => Promise<boolean>
+    getResolvedTheme: () => Promise<ResolvedTheme>
     checkUpdates: () => Promise<UpdateInfo>
     installUpdate: (downloadUrl: string) => Promise<void>
     openExternal: (url: string) => Promise<void>
@@ -422,5 +437,6 @@ export interface WidgetApi {
   events: {
     /** Fired when “Настройки” is chosen from the tray menu. Returns an unsubscribe function. */
     onOpenSettings: (callback: () => void) => () => void
+    onThemeChanged: (callback: (theme: ResolvedTheme) => void) => () => void
   }
 }
