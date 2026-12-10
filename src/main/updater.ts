@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync } from 'node:fs'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
@@ -304,6 +304,11 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
   ].join('\r\n')
   const encoded = Buffer.from(script, 'utf16le').toString('base64')
 
+  await appendFile(
+    logPath,
+    `[${new Date().toISOString()}] Spawning updater PowerShell (PID ${process.pid})\r\n`
+  ).catch(() => undefined)
+
   const child = spawn(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
@@ -315,7 +320,7 @@ export async function downloadAndInstallUpdate(downloadUrl: string): Promise<voi
   )
   child.unref()
 
-  setImmediate(() => {
+  setTimeout(() => {
     app.quit()
-  })
+  }, 250)
 }
