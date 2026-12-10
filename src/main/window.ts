@@ -812,12 +812,25 @@ function openSourceWindow(url: URL): void {
   }, 2500)
 
   source.webContents.setWindowOpenHandler(({ url: popupUrl }) => {
-    void shell.openExternal(popupUrl).catch(() => undefined)
+    if (popupUrl.startsWith('https://') || popupUrl.startsWith('http://')) {
+      void shell.openExternal(popupUrl).catch(() => undefined)
+    }
     return { action: 'deny' }
   })
 
+  source.webContents.on('will-navigate', (event, navUrl) => {
+    if (!navUrl.startsWith('https://') && !navUrl.startsWith('http://')) {
+      event.preventDefault()
+    }
+  })
+
   source.on('closed', () => sourceWindows.delete(source))
-  void source.loadURL(target).catch((error) => console.warn('[source] load failed:', error))
+  const resolvedTarget =
+    url.hostname.replace(/^www\./, '').toLowerCase() === 't.me' &&
+    !url.pathname.startsWith('/s/')
+      ? `https://t.me/s${url.pathname}${url.search}`
+      : target
+  void source.loadURL(resolvedTarget).catch((error) => console.warn('[source] load failed:', error))
 }
 
 export async function openExternalSafely(rawUrl: string): Promise<void> {
