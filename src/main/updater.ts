@@ -37,7 +37,7 @@ function parseSemver(raw: string): [number, number, number] | null {
   return [parts[0], parts[1], parts[2]]
 }
 
-function isNewerVersion(latest: string, current: string): boolean {
+export function isNewerVersion(latest: string, current: string): boolean {
   const a = parseSemver(latest)
   const b = parseSemver(current)
   if (!a || !b) return false

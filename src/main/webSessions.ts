@@ -62,7 +62,7 @@ function sendUpdate(): void {
   broadcastToOverlayWindows('web-sessions:update', getWebSessionStates())
 }
 
-function parseUnreadFromTitle(title: string): number {
+export function parseUnreadFromTitle(title: string): number {
   const match = title.match(/\((\d+)\)/)
   if (!match) return 0
   const value = Number(match[1])

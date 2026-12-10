@@ -43,7 +43,7 @@ function stripHtml(value: string): string {
   )
 }
 
-function parseTelegramChannel(feedUrl: string): string | null {
+export function parseTelegramChannel(feedUrl: string): string | null {
   try {
     const url = new URL(feedUrl)
     const host = url.hostname.replace(/^www\./, '').toLowerCase()
@@ -57,7 +57,7 @@ function parseTelegramChannel(feedUrl: string): string | null {
   }
 }
 
-function parseTelegramHtml(html: string, channel: string): NewsItem[] {
+export function parseTelegramHtml(html: string, channel: string): NewsItem[] {
   const titleMatch = html.match(/<div class="tgme_channel_info_header_title"[^>]*>([\s\S]*?)<\/div>/)
   const source = compact(titleMatch ? stripHtml(titleMatch[1]) : '', 80) || `@${channel}`
   const blocks = html.split('<div class="tgme_widget_message_wrap').slice(1)

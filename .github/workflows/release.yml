@@ -31,8 +31,8 @@ jobs:
             node node_modules/electron/install.js
           }
 
-      - name: Typecheck, build and package Windows installer & unpacked
-        run: npm run build && npx electron-builder --win nsis --publish never
+      - name: Lint, typecheck, test, build and package Windows installer & unpacked
+        run: npm run lint && npm test && npm run build && npx electron-builder --win nsis --publish never
 
       - name: Create portable zip
         shell: pwsh
