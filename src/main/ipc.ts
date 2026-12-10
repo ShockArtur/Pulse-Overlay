@@ -12,7 +12,15 @@ import { discoverNewsFeed, fetchNews } from './news'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
 import { fetchTraffic, parseTrafficLocation, searchTrafficCities } from './traffic'
-import { checkForUpdates, downloadAndInstallUpdate } from './updater'
+import {
+  checkForUpdates,
+  dismissLastUpdateStatus,
+  downloadAndInstallUpdate,
+  getLastUpdateStatus,
+  getUpdateProgress,
+  openUpdateLog,
+  setUpdateProgressListener
+} from './updater'
 import {
   fetchWeather,
   parseWeatherLocation,
@@ -81,6 +89,9 @@ type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown
 export function registerIpcHandlers(store: SettingsStore): void {
   registerWebSessionNotifications()
   configureSystemNotifications(() => store.get())
+  setUpdateProgressListener((progress) => {
+    broadcastToOverlayWindows('app:update-progress', progress)
+  })
 
   const handle = (channel: string, handler: Handler): void => {
     ipcMain.handle(channel, async (event, ...args) => {
@@ -543,4 +554,12 @@ export function registerIpcHandlers(store: SettingsStore): void {
     if (typeof rawUrl !== 'string') throw new Error('Некорректная ссылка на обновление')
     await downloadAndInstallUpdate(rawUrl)
   })
+
+  handle('app:get-update-progress', () => getUpdateProgress())
+
+  handle('app:get-last-update-status', () => getLastUpdateStatus())
+
+  handle('app:dismiss-last-update-status', () => dismissLastUpdateStatus())
+
+  handle('app:open-update-log', () => openUpdateLog())
 }

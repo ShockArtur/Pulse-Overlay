@@ -5,9 +5,11 @@ import type {
   AccentTheme,
   BackdropMaterial,
   Corner,
+  LastUpdateStatus,
   Settings,
   ThemeMode,
   UpdateInfo,
+  UpdateProgress,
   WidgetSection,
 } from '../../../../shared/types';
 import { ACCENT_THEMES, CORNERS, WIDGET_SECTIONS } from '../../../../shared/types';
@@ -47,7 +49,9 @@ export function GeneralTab({
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [updateResult, setUpdateResult] = useState<UpdateInfo | null>(null);
   const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [lastUpdateStatus, setLastUpdateStatus] = useState<LastUpdateStatus | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -63,8 +67,33 @@ export function GeneralTab({
         if (alive) setAppVersion(info.version);
       })
       .catch(() => undefined);
+    window.widgetApi.app
+      .getUpdateProgress()
+      .then((progress) => {
+        if (!alive) return;
+        setUpdateProgress(progress);
+        if (progress.active) setUpdateInstalling(true);
+      })
+      .catch(() => undefined);
+    window.widgetApi.app
+      .getLastUpdateStatus()
+      .then((status) => {
+        if (alive && status?.status === 'error') {
+          setLastUpdateStatus(status);
+        }
+      })
+      .catch(() => undefined);
+    const unsubscribeProgress = window.widgetApi.app.onUpdateProgress((progress) => {
+      if (!alive) return;
+      setUpdateProgress(progress);
+      setUpdateInstalling(progress.active);
+      if (progress.stage === 'error' && progress.message) {
+        setUpdateError(progress.message);
+      }
+    });
     return () => {
       alive = false;
+      unsubscribeProgress();
     };
   }, []);
 
@@ -126,8 +155,10 @@ export function GeneralTab({
     }
   };
 
+  const isUpdating = updateInstalling || Boolean(updateProgress?.active);
+
   const checkUpdates = async (): Promise<void> => {
-    if (checkingUpdates) return;
+    if (checkingUpdates || isUpdating) return;
     setCheckingUpdates(true);
     setUpdateError(null);
     try {
@@ -141,7 +172,7 @@ export function GeneralTab({
   };
 
   const runUpdate = async (force = false): Promise<void> => {
-    if (updateInstalling) return;
+    if (isUpdating) return;
     const targetUrl = force
       ? (updateResult?.downloadUrl ?? LATEST_PORTABLE_ZIP_URL)
       : updateResult?.downloadUrl;
@@ -581,32 +612,38 @@ export function GeneralTab({
               Pulse Overlay {appVersion ? `v${appVersion}` : ''}
             </p>
             <p className="mt-0.5 text-[9px] text-slate-400">
-              {updateResult
-                ? updateResult.available
-                  ? `Доступна новая версия v${updateResult.latestVersion}`
-                  : 'Установлена последняя версия'
-                : 'Проверка релизов на GitHub'}
+              {isUpdating
+                ? updateProgress?.message || 'Установка обновления…'
+                : updateResult
+                  ? updateResult.available
+                    ? `Доступна новая версия v${updateResult.latestVersion}`
+                    : 'Установлена последняя версия'
+                  : 'Проверка релизов на GitHub'}
             </p>
           </div>
           {updateResult?.available ? (
             <button
               type="button"
-              disabled={updateInstalling}
+              disabled={isUpdating}
               onClick={() => void runUpdate(false)}
               className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/30 bg-cyan-300/15 px-2.5 py-1 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/25 disabled:opacity-50"
             >
-              {updateInstalling ? (
+              {isUpdating ? (
                 <RefreshCw size={11} className="animate-spin" />
               ) : (
                 <Download size={11} />
               )}
-              {updateInstalling ? 'Обновляю…' : 'Обновить'}
+              {isUpdating
+                ? updateProgress?.percent !== null && updateProgress?.percent !== undefined
+                  ? `${updateProgress.percent}%`
+                  : 'Обновляю…'
+                : 'Обновить'}
             </button>
           ) : (
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
-                disabled={checkingUpdates || updateInstalling}
+                disabled={checkingUpdates || isUpdating}
                 onClick={() => void checkUpdates()}
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[9.5px] text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
               >
@@ -615,37 +652,90 @@ export function GeneralTab({
               </button>
               <button
                 type="button"
-                disabled={updateInstalling}
+                disabled={isUpdating}
                 onClick={() => void runUpdate(true)}
                 title="Скачать и установить последнюю версию с GitHub принудительно"
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-2 py-1 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/20 disabled:opacity-50"
               >
-                {updateInstalling ? (
+                {isUpdating ? (
                   <RefreshCw size={11} className="animate-spin" />
                 ) : (
                   <Download size={11} />
                 )}
-                {updateInstalling ? 'Обновляю…' : 'Принуд.'}
+                {isUpdating
+                  ? updateProgress?.percent !== null && updateProgress?.percent !== undefined
+                    ? `${updateProgress.percent}%`
+                    : 'Обновляю…'
+                  : 'Принуд.'}
               </button>
             </div>
           )}
         </div>
+        {isUpdating &&
+        updateProgress?.percent !== null &&
+        updateProgress?.percent !== undefined ? (
+          <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-cyan-300 transition-[width] duration-150"
+              style={{ width: `${Math.max(2, Math.min(100, updateProgress.percent))}%` }}
+            />
+          </div>
+        ) : null}
         {updateError ? (
           <div className="mt-1.5 flex items-center justify-between gap-2 text-[9px] text-amber-200/85">
             <span className="truncate" title={updateError}>
               {updateError}
             </span>
-            {updateResult ? (
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
-                  void window.widgetApi.app.openExternal(updateResult.releaseUrl);
+                  void window.widgetApi.app.openUpdateLog().catch(() => undefined);
                 }}
                 className="shrink-0 underline decoration-amber-200/40 underline-offset-2 hover:text-amber-100"
               >
-                Открыть релиз
+                Открыть лог
               </button>
-            ) : null}
+              {updateResult ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void window.widgetApi.app.openExternal(updateResult.releaseUrl);
+                  }}
+                  className="shrink-0 underline decoration-amber-200/40 underline-offset-2 hover:text-amber-100"
+                >
+                  Открыть релиз
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        {lastUpdateStatus?.status === 'error' ? (
+          <div className="mt-2 rounded-lg border border-rose-300/25 bg-rose-500/10 px-2.5 py-1.5 text-[9px] text-rose-100">
+            <div className="flex items-start justify-between gap-2">
+              <span className="leading-snug">{lastUpdateStatus.message}</span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void window.widgetApi.app.openUpdateLog().catch(() => undefined);
+                  }}
+                  className="underline decoration-rose-200/50 underline-offset-2 hover:text-white"
+                >
+                  Открыть лог
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLastUpdateStatus(null);
+                    void window.widgetApi.app.dismissLastUpdateStatus().catch(() => undefined);
+                  }}
+                  className="text-rose-200/70 hover:text-white"
+                >
+                  Скрыть
+                </button>
+              </div>
+            </div>
           </div>
         ) : null}
         {onOpenOnboarding ? (

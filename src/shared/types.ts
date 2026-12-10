@@ -341,6 +341,27 @@ export interface UpdateInfo {
   latestVersion: string
   releaseUrl: string
   downloadUrl: string | null
+  sha256Url?: string | null
+}
+
+export type UpdateStage = 'idle' | 'downloading' | 'verifying' | 'extracting' | 'launching' | 'error'
+
+export interface UpdateProgress {
+  active: boolean
+  stage: UpdateStage
+  percent: number | null
+  downloadedBytes: number
+  totalBytes: number | null
+  message: string
+}
+
+export interface LastUpdateStatus {
+  status: 'success' | 'error'
+  message: string
+  timestamp: string
+  logPath: string
+  rolledBack?: boolean
+  targetVersion?: string
 }
 
 /**
@@ -431,6 +452,11 @@ export interface WidgetApi {
     getResolvedTheme: () => Promise<ResolvedTheme>
     checkUpdates: () => Promise<UpdateInfo>
     installUpdate: (downloadUrl: string) => Promise<void>
+    getUpdateProgress: () => Promise<UpdateProgress>
+    onUpdateProgress: (callback: (progress: UpdateProgress) => void) => () => void
+    getLastUpdateStatus: () => Promise<LastUpdateStatus | null>
+    dismissLastUpdateStatus: () => Promise<void>
+    openUpdateLog: () => Promise<void>
     openExternal: (url: string) => Promise<void>
     quit: () => Promise<void>
   }

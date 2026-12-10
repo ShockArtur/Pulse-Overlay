@@ -15,7 +15,17 @@ import {
   X
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { AccentTheme, DndStatus, ResolvedTheme, Settings, UpdateInfo, WidgetSection, ZodiacSign } from '../../shared/types'
+import type {
+  AccentTheme,
+  DndStatus,
+  LastUpdateStatus,
+  ResolvedTheme,
+  Settings,
+  UpdateInfo,
+  UpdateProgress,
+  WidgetSection,
+  ZodiacSign
+} from '../../shared/types'
 import { WIDGET_SECTIONS } from '../../shared/types'
 import {
   DEFAULT_MESSENGER_FEED_LIMIT,
@@ -74,7 +84,9 @@ export default function App(): JSX.Element {
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null)
   const [updateDismissed, setUpdateDismissed] = useState(false)
   const [updating, setUpdating] = useState(false)
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null)
   const [updateError, setUpdateError] = useState<string | null>(null)
+  const [lastUpdateError, setLastUpdateError] = useState<LastUpdateStatus | null>(null)
   const [previewAccent, setPreviewAccent] = useState<AccentTheme | null>(null)
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>('dark')
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -156,6 +168,38 @@ export default function App(): JSX.Element {
   useEffect(() => {
     if (!hasBridge || detachedSection) return
     return window.widgetApi.events.onOpenSettings(() => setSettingsOpen(true))
+  }, [detachedSection])
+
+  useEffect(() => {
+    if (!hasBridge || detachedSection) return
+    let alive = true
+    void window.widgetApi.app
+      .getUpdateProgress()
+      .then((progress) => {
+        if (!alive) return
+        setUpdateProgress(progress)
+        if (progress.active) setUpdating(true)
+      })
+      .catch(() => undefined)
+    const unsubscribe = window.widgetApi.app.onUpdateProgress((progress) => {
+      setUpdateProgress(progress)
+      setUpdating(progress.active)
+      if (progress.stage === 'error' && progress.message) {
+        setUpdateError(progress.message)
+      }
+    })
+    void window.widgetApi.app
+      .getLastUpdateStatus()
+      .then((status) => {
+        if (alive && status?.status === 'error') {
+          setLastUpdateError(status)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+      unsubscribe()
+    }
   }, [detachedSection])
 
   useEffect(() => {
@@ -250,7 +294,7 @@ export default function App(): JSX.Element {
   }, [])
 
   const installUpdate = useCallback(async () => {
-    if (!updateInfo || updating) return
+    if (!updateInfo || updating || updateProgress?.active) return
     if (!updateInfo.downloadUrl) {
       void window.widgetApi.app.openExternal(updateInfo.releaseUrl)
       return
@@ -263,7 +307,12 @@ export default function App(): JSX.Element {
       setUpdating(false)
       setUpdateError(formatIpcError(error, 'Не удалось установить обновление'))
     }
-  }, [updateInfo, updating])
+  }, [updateInfo, updateProgress?.active, updating])
+
+  const dismissLastUpdateError = useCallback(() => {
+    setLastUpdateError(null)
+    void window.widgetApi.app.dismissLastUpdateStatus().catch(() => undefined)
+  }, [])
 
   const hideSection = useCallback(
     async (section: WidgetSection) => {
@@ -588,12 +637,43 @@ export default function App(): JSX.Element {
           dndMenuOpen={dndMenuOpen}
           onToggleDndMenu={() => setDndMenuOpen((prev) => !prev)}
         />
+        {lastUpdateError ? (
+          <div className="border-b border-rose-300/25 bg-rose-500/15 px-3.5 py-1.5 text-[10px] text-rose-100">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-medium text-rose-100">Ошибка прошлого обновления</p>
+                <p className="mt-0.5 break-words text-[9px] leading-snug text-rose-200/90">
+                  {lastUpdateError.message}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void window.widgetApi.app.openUpdateLog().catch(() => undefined)
+                  }}
+                  className="inline-flex items-center rounded-md border border-rose-300/35 bg-rose-300/15 px-2 py-0.5 text-[9px] font-medium text-rose-100 transition hover:bg-rose-300/25"
+                >
+                  Открыть лог
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissLastUpdateError}
+                  className="flex size-5 items-center justify-center rounded text-rose-200/70 transition hover:bg-white/10 hover:text-white"
+                  aria-label="Скрыть ошибку обновления"
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
         {updateInfo?.available && !updateDismissed ? (
           <div className="border-b border-cyan-300/20 bg-cyan-400/10 px-3.5 py-1.5 text-[10px] text-cyan-100">
             <div className="flex items-center justify-between gap-2">
               <span className="truncate">
-                {updating ? (
-                  'Скачиваю и устанавливаю обновление…'
+                {updating || updateProgress?.active ? (
+                  updateProgress?.message || 'Скачиваю и устанавливаю обновление…'
                 ) : (
                   <>
                     Доступно обновление{' '}
@@ -603,31 +683,46 @@ export default function App(): JSX.Element {
               </span>
               <div className="flex shrink-0 items-center gap-1">
                 {updateError ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void window.widgetApi.app.openExternal(updateInfo.releaseUrl)
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md border border-amber-300/35 bg-amber-300/15 px-2 py-0.5 text-[9.5px] font-medium text-amber-100 transition hover:bg-amber-300/25"
-                  >
-                    Открыть релиз
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void window.widgetApi.app.openUpdateLog().catch(() => undefined)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[9px] font-medium text-slate-100 transition hover:bg-white/15"
+                    >
+                      Открыть лог
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void window.widgetApi.app.openExternal(updateInfo.releaseUrl)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-amber-300/35 bg-amber-300/15 px-2 py-0.5 text-[9.5px] font-medium text-amber-100 transition hover:bg-amber-300/25"
+                    >
+                      Открыть релиз
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
-                    disabled={updating}
+                    disabled={updating || Boolean(updateProgress?.active)}
                     onClick={() => void installUpdate()}
                     className="inline-flex items-center gap-1 rounded-md border border-cyan-300/30 bg-cyan-300/15 px-2 py-0.5 text-[9.5px] font-medium text-cyan-100 transition hover:bg-cyan-300/25 disabled:opacity-60"
                   >
-                    {updating ? (
+                    {updating || updateProgress?.active ? (
                       <RefreshCw size={10} className="animate-spin" />
                     ) : (
                       <Download size={10} />
                     )}
-                    {updating ? 'Обновляю…' : 'Скачать'}
+                    {updating || updateProgress?.active
+                      ? updateProgress?.percent !== null && updateProgress?.percent !== undefined
+                        ? `${updateProgress.percent}%`
+                        : 'Обновляю…'
+                      : 'Скачать'}
                   </button>
                 )}
-                {!updating ? (
+                {!updating && !updateProgress?.active ? (
                   <button
                     type="button"
                     onClick={() => setUpdateDismissed(true)}
@@ -639,6 +734,16 @@ export default function App(): JSX.Element {
                 ) : null}
               </div>
             </div>
+            {(updating || updateProgress?.active) &&
+            updateProgress?.percent !== null &&
+            updateProgress?.percent !== undefined ? (
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-cyan-300 transition-[width] duration-150"
+                  style={{ width: `${Math.max(2, Math.min(100, updateProgress.percent))}%` }}
+                />
+              </div>
+            ) : null}
             {updateError ? (
               <p className="mt-1 truncate text-[9px] text-amber-200/85" title={updateError}>
                 {updateError}

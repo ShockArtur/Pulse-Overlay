@@ -45,6 +45,8 @@ jobs:
           Copy-Item "launchers\Pulse Overlay.cmd" "$stage\" -Force
           Copy-Item "launchers\README.txt" "$stage\" -Force
           Compress-Archive -Path "$stage\*" -DestinationPath "dist\Pulse-Overlay-portable.zip" -CompressionLevel Optimal
+          $hash = (Get-FileHash -Path "dist\Pulse-Overlay-portable.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Pulse-Overlay-portable.zip" | Set-Content -Path "dist\Pulse-Overlay-portable.zip.sha256" -Encoding ascii -NoNewline
           Remove-Item $stage -Recurse -Force
 
       - name: Upload assets to GitHub Release
@@ -52,5 +54,6 @@ jobs:
         with:
           files: |
             dist/Pulse-Overlay-portable.zip
+            dist/Pulse-Overlay-portable.zip.sha256
             dist/*.exe
           generate_release_notes: true

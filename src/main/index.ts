@@ -20,6 +20,7 @@ import { disposeDndManager, initDndManager } from './dnd'
 import { SettingsStore } from './settings'
 import { createAppTray } from './tray'
 import { disposeSystemNotifications, startSystemNotifications } from './systemNotifications'
+import { markUpdateStartupOk } from './updater'
 import { flushMessageHistory } from './messageHistory'
 import { disposeWebSessions, flushWebSessions, openWebSession } from './webSessions'
 import {
@@ -172,6 +173,8 @@ async function bootstrap(): Promise<void> {
         console.warn('[window] save position failed:', error)
       })
   })
+
+  markUpdateStartupOk()
 
   registerIpcHandlers(store)
   initDndManager({

@@ -94,6 +94,16 @@ const api: WidgetApi = {
     getResolvedTheme: () => ipcRenderer.invoke('app:get-resolved-theme'),
     checkUpdates: () => ipcRenderer.invoke('app:check-updates'),
     installUpdate: (downloadUrl) => ipcRenderer.invoke('app:install-update', downloadUrl),
+    getUpdateProgress: () => ipcRenderer.invoke('app:get-update-progress'),
+    onUpdateProgress: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, progress: Parameters<typeof callback>[0]) =>
+        callback(progress)
+      ipcRenderer.on('app:update-progress', listener)
+      return () => ipcRenderer.removeListener('app:update-progress', listener)
+    },
+    getLastUpdateStatus: () => ipcRenderer.invoke('app:get-last-update-status'),
+    dismissLastUpdateStatus: () => ipcRenderer.invoke('app:dismiss-last-update-status'),
+    openUpdateLog: () => ipcRenderer.invoke('app:open-update-log'),
     openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
     quit: () => ipcRenderer.invoke('app:quit')
   },

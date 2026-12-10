@@ -185,7 +185,20 @@ window.widgetApi = {
     setHoverOpacity: async () => {},
     previewOpacity: async () => {}
   },
-  app: { openExternal: async (url) => { window.open(url, '_blank', 'noopener'); }, getInfo: async () => ({ version: '0.1.0-preview', platform: 'browser', hotkey: 'CommandOrControl+Shift+Space', userDataPath: '' }) },
+  app: {
+    openExternal: async (url) => { window.open(url, '_blank', 'noopener'); },
+    getInfo: async () => ({ version: '0.1.0-preview', platform: 'browser', hotkey: 'CommandOrControl+Shift+Space', userDataPath: '' }),
+    getAutoLaunch: async () => false,
+    setAutoLaunch: async () => false,
+    getResolvedTheme: async () => 'dark',
+    checkUpdates: async () => ({ available: false, currentVersion: '0.1.0-preview', latestVersion: '0.1.0-preview', releaseUrl: '', downloadUrl: null }),
+    installUpdate: async () => {},
+    getUpdateProgress: async () => ({ active: false, stage: 'idle', percent: null, downloadedBytes: 0, totalBytes: null, message: '' }),
+    onUpdateProgress: () => () => {},
+    getLastUpdateStatus: async () => null,
+    dismissLastUpdateStatus: async () => {},
+    openUpdateLog: async () => {}
+  },
   events: { onOpenSettings: () => () => {} }
 };
 `
