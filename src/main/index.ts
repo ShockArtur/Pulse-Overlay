@@ -17,6 +17,7 @@ import { WEB_SERVICES } from '../shared/types'
 import type { WebServiceId } from '../shared/types'
 import { registerIpcHandlers } from './ipc'
 import { disposeDndManager, initDndManager } from './dnd'
+import { disposeMediaController } from './media'
 import { SettingsStore } from './settings'
 import { createAppTray } from './tray'
 import { disposeSystemNotifications, startSystemNotifications } from './systemNotifications'
@@ -254,6 +255,7 @@ if (!hasSingleInstanceLock) {
       .finally(() => {
         flushMessageHistory()
         disposeDndManager()
+        disposeMediaController()
         disposeSystemNotifications()
         disposeWebSessions()
         app.quit()

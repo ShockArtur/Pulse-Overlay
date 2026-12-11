@@ -37,7 +37,14 @@ export const WEB_SERVICES = ['max', 'telegram', 'vk', 'whatsapp'] as const
 
 export type WebServiceId = (typeof WEB_SERVICES)[number]
 
-export const WIDGET_SECTIONS = ['messengers', 'news', 'weather', 'traffic', 'horoscope'] as const
+export const WIDGET_SECTIONS = [
+  'messengers',
+  'media',
+  'news',
+  'weather',
+  'traffic',
+  'horoscope'
+] as const
 
 export type WidgetSection = (typeof WIDGET_SECTIONS)[number]
 
@@ -364,6 +371,18 @@ export interface LastUpdateStatus {
   targetVersion?: string
 }
 
+export type MediaAction = 'playPause' | 'stop' | 'next' | 'previous' | 'toggleMute'
+
+export interface MediaState {
+  supported: boolean
+  volume: number
+  muted: boolean
+  playing: boolean
+  hasSession: boolean
+  title: string
+  artist: string
+}
+
 /**
  * Typed bridge exposed by the preload script as `window.widgetApi`.
  * The renderer never gets direct access to Node or Electron.
@@ -444,6 +463,12 @@ export interface WidgetApi {
     clear: (service: WebServiceId) => Promise<void>
     logout: (service: WebServiceId) => Promise<void>
     onUpdate: (callback: (sessions: WebSessionState[]) => void) => () => void
+  }
+  media: {
+    getState: () => Promise<MediaState>
+    command: (action: MediaAction) => Promise<MediaState>
+    setVolume: (volume: number) => Promise<MediaState>
+    onUpdate: (callback: (state: MediaState) => void) => () => void
   }
   app: {
     getInfo: () => Promise<AppInfo>

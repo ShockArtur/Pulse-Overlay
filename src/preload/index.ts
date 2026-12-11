@@ -87,6 +87,17 @@ const api: WidgetApi = {
       return () => ipcRenderer.removeListener('web-sessions:update', listener)
     }
   },
+  media: {
+    getState: () => ipcRenderer.invoke('media:get-state'),
+    command: (action) => ipcRenderer.invoke('media:command', action),
+    setVolume: (volume) => ipcRenderer.invoke('media:set-volume', volume),
+    onUpdate: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: Parameters<typeof callback>[0]) =>
+        callback(state)
+      ipcRenderer.on('media:update', listener)
+      return () => ipcRenderer.removeListener('media:update', listener)
+    }
+  },
   app: {
     getInfo: () => ipcRenderer.invoke('app:get-info'),
     getAutoLaunch: () => ipcRenderer.invoke('app:get-auto-launch'),

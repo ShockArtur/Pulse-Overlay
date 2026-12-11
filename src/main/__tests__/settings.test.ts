@@ -35,4 +35,16 @@ describe('normalizeSettings', () => {
     expect(res.backdropMaterial).toBe('mica');
     expect(res.windowWidth).toBe(420);
   });
+
+  it('appends new sections such as media to legacy sectionOrder', () => {
+    const base = createDefaultSettings();
+    const res = normalizeSettings(
+      {
+        sectionOrder: ['messengers', 'news', 'weather', 'traffic', 'horoscope'],
+      },
+      base
+    );
+    expect(res.sectionOrder).toContain('media');
+    expect(res.sectionOrder.indexOf('messengers')).toBe(0);
+  });
 });

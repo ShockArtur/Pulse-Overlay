@@ -3,12 +3,20 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { CORNERS, WEB_SERVICES, WIDGET_SECTIONS, ZODIAC_SIGNS } from '../shared/types'
-import type { Corner, WebServiceId, WidgetSection, WindowBounds, ZodiacSign } from '../shared/types'
+import type {
+  Corner,
+  MediaAction,
+  WebServiceId,
+  WidgetSection,
+  WindowBounds,
+  ZodiacSign
+} from '../shared/types'
 import { HOTKEY } from '../shared/defaults'
 import { fetchHoroscope } from './horoscope'
 import { computeTimerUntil, getDndStatus, syncDndWatchers } from './dnd'
 import { getNotificationCapabilities } from './integrations'
 import { discoverNewsFeed, fetchNews } from './news'
+import { getMediaState, runMediaAction, setMediaVolume } from './media'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
 import { fetchTraffic, parseTrafficLocation, searchTrafficCities } from './traffic'
@@ -312,6 +320,23 @@ export function registerIpcHandlers(store: SettingsStore): void {
       enabledWebSessions: store.get().enabledWebSessions.filter((value) => value !== id)
     })
     broadcastToOverlayWindows('settings:updated', next)
+  })
+
+  handle('media:get-state', () => getMediaState())
+
+  handle('media:command', (_event, rawAction) => {
+    const valid: readonly MediaAction[] = ['playPause', 'stop', 'next', 'previous', 'toggleMute']
+    if (typeof rawAction !== 'string' || !valid.includes(rawAction as MediaAction)) {
+      throw new Error('Неизвестная медиа-команда')
+    }
+    return runMediaAction(rawAction as MediaAction)
+  })
+
+  handle('media:set-volume', (_event, rawVolume) => {
+    if (typeof rawVolume !== 'number' || !Number.isFinite(rawVolume)) {
+      throw new Error('Некорректный уровень громкости')
+    }
+    return setMediaVolume(rawVolume)
   })
 
   handle('window:hide', () => {

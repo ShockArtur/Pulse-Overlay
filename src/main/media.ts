@@ -1,0 +1,472 @@
+import { spawn } from 'node:child_process'
+import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import type { MediaAction, MediaState } from '../shared/types'
+import { broadcastToOverlayWindows } from './window'
+
+const DEFAULT_MEDIA_STATE: MediaState = {
+  supported: process.platform === 'win32',
+  volume: 100,
+  muted: false,
+  playing: false,
+  hasSession: false,
+  title: '',
+  artist: ''
+}
+
+let currentState: MediaState = { ...DEFAULT_MEDIA_STATE }
+let worker: ChildProcessWithoutNullStreams | null = null
+let restartTimer: ReturnType<typeof setTimeout> | null = null
+let disposed = false
+let lastSnapshotKey = ''
+
+function buildMediaWorkerScript(): string {
+  return `
+$ProgressPreference = 'SilentlyContinue'
+$WarningPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+public class MMDeviceEnumeratorCom {}
+
+[ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IMMDeviceEnumerator {
+    int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
+    int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppEndpoint);
+}
+
+[ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IMMDevice {
+    int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams, [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+}
+
+[ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IAudioEndpointVolume {
+    int RegisterControlChangeNotify(IntPtr pNotify);
+    int UnregisterControlChangeNotify(IntPtr pNotify);
+    int GetChannelCount(out uint pnChannelCount);
+    int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
+    int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
+    int GetMasterVolumeLevel(out float pfLevelDB);
+    int GetMasterVolumeLevelScalar(out float pfLevel);
+    int SetChannelVolumeLevel(uint nChannel, float fLevelDB, ref Guid pguidEventContext);
+    int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, ref Guid pguidEventContext);
+    int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
+    int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
+    int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);
+    int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+}
+
+public static class PulseMediaNative {
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+
+    public static void SendMediaKey(byte vk) {
+        keybd_event(vk, 0, 0, UIntPtr.Zero);
+        keybd_event(vk, 0, 2, UIntPtr.Zero);
+    }
+
+    private static IAudioEndpointVolume GetEndpoint(out IMMDeviceEnumerator enumerator, out IMMDevice dev) {
+        enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumeratorCom());
+        Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(0, 1, out dev));
+        Guid iid = typeof(IAudioEndpointVolume).GUID;
+        object obj;
+        Marshal.ThrowExceptionForHR(dev.Activate(ref iid, 23, IntPtr.Zero, out obj));
+        return (IAudioEndpointVolume)obj;
+    }
+
+    public static void GetVolumeState(out int volume, out bool muted) {
+        IMMDeviceEnumerator enumerator = null;
+        IMMDevice dev = null;
+        IAudioEndpointVolume ep = null;
+        try {
+            ep = GetEndpoint(out enumerator, out dev);
+            float level;
+            Marshal.ThrowExceptionForHR(ep.GetMasterVolumeLevelScalar(out level));
+            Marshal.ThrowExceptionForHR(ep.GetMute(out muted));
+            volume = (int)Math.Round(Math.Max(0f, Math.Min(1f, level)) * 100f);
+        } finally {
+            if (ep != null) Marshal.ReleaseComObject(ep);
+            if (dev != null) Marshal.ReleaseComObject(dev);
+            if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+        }
+    }
+
+    public static void SetVolume(int percent) {
+        IMMDeviceEnumerator enumerator = null;
+        IMMDevice dev = null;
+        IAudioEndpointVolume ep = null;
+        try {
+            ep = GetEndpoint(out enumerator, out dev);
+            float clamped = Math.Max(0, Math.Min(100, percent)) / 100f;
+            Guid ctx = Guid.Empty;
+            Marshal.ThrowExceptionForHR(ep.SetMasterVolumeLevelScalar(clamped, ref ctx));
+            if (percent > 0) {
+                bool muted;
+                if (ep.GetMute(out muted) == 0 && muted) {
+                    ep.SetMute(false, ref ctx);
+                }
+            }
+        } finally {
+            if (ep != null) Marshal.ReleaseComObject(ep);
+            if (dev != null) Marshal.ReleaseComObject(dev);
+            if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+        }
+    }
+
+    public static void ToggleMute() {
+        IMMDeviceEnumerator enumerator = null;
+        IMMDevice dev = null;
+        IAudioEndpointVolume ep = null;
+        try {
+            ep = GetEndpoint(out enumerator, out dev);
+            bool muted;
+            Marshal.ThrowExceptionForHR(ep.GetMute(out muted));
+            Guid ctx = Guid.Empty;
+            Marshal.ThrowExceptionForHR(ep.SetMute(!muted, ref ctx));
+        } finally {
+            if (ep != null) Marshal.ReleaseComObject(ep);
+            if (dev != null) Marshal.ReleaseComObject(dev);
+            if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+        }
+    }
+}
+
+public sealed class PulseStdinPump {
+    private readonly ConcurrentQueue<string> _queue = new ConcurrentQueue<string>();
+    private readonly AutoResetEvent _signal = new AutoResetEvent(false);
+    public volatile bool Eof = false;
+
+    public void Start() {
+        var t = new Thread(() => {
+            try {
+                string line;
+                while ((line = Console.In.ReadLine()) != null) {
+                    _queue.Enqueue(line);
+                    _signal.Set();
+                }
+            } catch {}
+            Eof = true;
+            _signal.Set();
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
+    public bool Wait(int ms) { return _signal.WaitOne(ms); }
+    public bool TryDequeue(out string line) { return _queue.TryDequeue(out line); }
+}
+"@
+
+function Write-Json($payload) {
+  $json = $payload | ConvertTo-Json -Compress -Depth 4
+  [Console]::Out.WriteLine($json)
+  [Console]::Out.Flush()
+}
+
+$hasSmtc = $false
+$asTaskGeneric = $null
+try {
+  [void][Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1'
+  })[0]
+  $hasSmtc = $null -ne $asTaskGeneric
+} catch {
+  $hasSmtc = $false
+}
+
+function Await-WinRT($op, [Type]$resultType) {
+  $task = $asTaskGeneric.MakeGenericMethod($resultType).Invoke($null, @($op))
+  if (-not $task.Wait(2500)) {
+    throw 'WinRT timeout'
+  }
+  return $task.Result
+}
+
+$smtcMgr = $null
+function Get-SmtcSession {
+  if (-not $hasSmtc) { return $null }
+  try {
+    if ($null -eq $script:smtcMgr) {
+      $script:smtcMgr = Await-WinRT ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+    }
+    return $script:smtcMgr.GetCurrentSession()
+  } catch {
+    $script:smtcMgr = $null
+    return $null
+  }
+}
+
+function Read-MediaState {
+  $vol = 100
+  $muted = $false
+  try {
+    [PulseMediaNative]::GetVolumeState([ref]$vol, [ref]$muted)
+  } catch {}
+
+  $playing = $false
+  $hasSession = $false
+  $title = ''
+  $artist = ''
+
+  $session = Get-SmtcSession
+  if ($null -ne $session) {
+    $hasSession = $true
+    try {
+      $pb = $session.GetPlaybackInfo()
+      if ($null -ne $pb) {
+        $playing = ("$($pb.PlaybackStatus)" -eq 'Playing')
+      }
+    } catch {}
+    try {
+      $props = Await-WinRT ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+      if ($null -ne $props) {
+        if ($null -ne $props.Title) { $title = "$($props.Title)".Trim() }
+        if ($null -ne $props.Artist) { $artist = "$($props.Artist)".Trim() }
+      }
+    } catch {}
+  }
+
+  return @{
+    type = 'state'
+    supported = $true
+    volume = [int]$vol
+    muted = [bool]$muted
+    playing = [bool]$playing
+    hasSession = [bool]$hasSession
+    title = $title
+    artist = $artist
+  }
+}
+
+function Invoke-MediaCommand([string]$cmd) {
+  if ($cmd.StartsWith('SET_VOLUME:')) {
+    $val = 100
+    if ([int]::TryParse($cmd.Substring(11), [ref]$val)) {
+      try { [PulseMediaNative]::SetVolume($val) } catch {}
+    }
+    return
+  }
+  if ($cmd -eq 'TOGGLE_MUTE') {
+    try { [PulseMediaNative]::ToggleMute() } catch {}
+    return
+  }
+
+  $session = Get-SmtcSession
+  switch ($cmd) {
+    'PLAY_PAUSE' {
+      $handled = $false
+      if ($null -ne $session) {
+        try { $handled = [bool](Await-WinRT ($session.TryTogglePlayPauseAsync()) ([bool])) } catch {}
+      }
+      if (-not $handled) { [PulseMediaNative]::SendMediaKey(0xB3) }
+    }
+    'STOP' {
+      $handled = $false
+      if ($null -ne $session) {
+        try { $handled = [bool](Await-WinRT ($session.TryStopAsync()) ([bool])) } catch {}
+      }
+      if (-not $handled) { [PulseMediaNative]::SendMediaKey(0xB2) }
+    }
+    'NEXT' {
+      $handled = $false
+      if ($null -ne $session) {
+        try { $handled = [bool](Await-WinRT ($session.TrySkipNextAsync()) ([bool])) } catch {}
+      }
+      if (-not $handled) { [PulseMediaNative]::SendMediaKey(0xB0) }
+    }
+    'PREVIOUS' {
+      $handled = $false
+      if ($null -ne $session) {
+        try { $handled = [bool](Await-WinRT ($session.TrySkipPreviousAsync()) ([bool])) } catch {}
+      }
+      if (-not $handled) { [PulseMediaNative]::SendMediaKey(0xB1) }
+    }
+  }
+}
+
+$pump = New-Object PulseStdinPump
+$pump.Start()
+
+$lastEmit = ''
+while (-not $pump.Eof) {
+  $hadCmd = $false
+  $cmdLine = $null
+  while ($pump.TryDequeue([ref]$cmdLine)) {
+    if (-not [string]::IsNullOrWhiteSpace($cmdLine)) {
+      Invoke-MediaCommand $cmdLine.Trim()
+      $hadCmd = $true
+    }
+  }
+  if ($hadCmd) {
+    Start-Sleep -Milliseconds 35
+  }
+
+  $state = Read-MediaState
+  $sig = "$($state.volume)|$($state.muted)|$($state.playing)|$($state.hasSession)|$($state.title)|$($state.artist)"
+  if ($hadCmd -or $sig -ne $lastEmit) {
+    $lastEmit = $sig
+    Write-Json $state
+  }
+
+  [void]$pump.Wait(1200)
+}
+`
+}
+
+function normalizeState(raw: Record<string, unknown>): MediaState {
+  const volume =
+    typeof raw.volume === 'number' && Number.isFinite(raw.volume)
+      ? Math.min(100, Math.max(0, Math.round(raw.volume)))
+      : currentState.volume
+  return {
+    supported: process.platform === 'win32',
+    volume,
+    muted: typeof raw.muted === 'boolean' ? raw.muted : currentState.muted,
+    playing: typeof raw.playing === 'boolean' ? raw.playing : currentState.playing,
+    hasSession: typeof raw.hasSession === 'boolean' ? raw.hasSession : currentState.hasSession,
+    title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 140) : '',
+    artist: typeof raw.artist === 'string' ? raw.artist.trim().slice(0, 100) : ''
+  }
+}
+
+function emitState(next: MediaState): void {
+  currentState = next
+  const key = JSON.stringify(next)
+  if (key === lastSnapshotKey) return
+  lastSnapshotKey = key
+  broadcastToOverlayWindows('media:update', next)
+}
+
+function ensureWorker(): ChildProcessWithoutNullStreams | null {
+  if (process.platform !== 'win32' || disposed) return null
+  if (worker && !worker.killed) return worker
+
+  const encoded = Buffer.from(buildMediaWorkerScript(), 'utf16le').toString('base64')
+  let child: ChildProcessWithoutNullStreams
+  try {
+    child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      { windowsHide: true }
+    )
+  } catch (error) {
+    console.warn('[media] Failed to spawn PowerShell media worker:', error)
+    return null
+  }
+
+  worker = child
+  const rl = createInterface({ input: child.stdout })
+  rl.on('line', (line) => {
+    const trimmed = line.trim()
+    if (!trimmed) return
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>
+      if (parsed.type === 'state') {
+        emitState(normalizeState(parsed))
+      }
+    } catch {
+      // Ignore partial/non-JSON output.
+    }
+  })
+
+  child.stderr.on('data', (chunk: Buffer) => {
+    const text = chunk.toString('utf8').trim()
+    if (text) console.warn('[media] worker stderr:', text)
+  })
+
+  child.on('close', () => {
+    rl.close()
+    if (worker === child) {
+      worker = null
+    }
+    if (!disposed) {
+      if (restartTimer) clearTimeout(restartTimer)
+      restartTimer = setTimeout(() => {
+        restartTimer = null
+        ensureWorker()
+      }, 4000)
+    }
+  })
+
+  return child
+}
+
+function sendWorkerCommand(line: string): void {
+  const active = ensureWorker()
+  if (!active || !active.stdin.writable) return
+  try {
+    active.stdin.write(`${line}\n`)
+  } catch (error) {
+    console.warn('[media] Failed to write command:', error)
+  }
+}
+
+export function getMediaState(): MediaState {
+  ensureWorker()
+  return { ...currentState }
+}
+
+export function runMediaAction(action: MediaAction): MediaState {
+  if (process.platform !== 'win32') return { ...DEFAULT_MEDIA_STATE, supported: false }
+  const map: Record<MediaAction, string> = {
+    playPause: 'PLAY_PAUSE',
+    stop: 'STOP',
+    next: 'NEXT',
+    previous: 'PREVIOUS',
+    toggleMute: 'TOGGLE_MUTE'
+  }
+  if (action === 'toggleMute') {
+    emitState({ ...currentState, muted: !currentState.muted })
+  } else if (action === 'playPause') {
+    emitState({ ...currentState, playing: !currentState.playing })
+  } else if (action === 'stop') {
+    emitState({ ...currentState, playing: false })
+  }
+  sendWorkerCommand(map[action])
+  return { ...currentState }
+}
+
+export function setMediaVolume(volume: number): MediaState {
+  if (process.platform !== 'win32') return { ...DEFAULT_MEDIA_STATE, supported: false }
+  const clamped = Math.min(100, Math.max(0, Math.round(volume)))
+  emitState({
+    ...currentState,
+    volume: clamped,
+    muted: clamped > 0 ? false : currentState.muted
+  })
+  sendWorkerCommand(`SET_VOLUME:${clamped}`)
+  return { ...currentState }
+}
+
+export function disposeMediaController(): void {
+  disposed = true
+  if (restartTimer) {
+    clearTimeout(restartTimer)
+    restartTimer = null
+  }
+  if (worker) {
+    const active = worker
+    worker = null
+    try {
+      active.stdin.end()
+    } catch {
+      // Ignore stdin close errors.
+    }
+    try {
+      active.kill()
+    } catch {
+      // Ignore process termination errors.
+    }
+  }
+}

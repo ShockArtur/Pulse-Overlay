@@ -382,6 +382,32 @@ input[type='range']::-webkit-slider-thumb {
   cursor: pointer;
 }
 
+input[type='range'].range-compact {
+  height: 3px;
+}
+
+input[type='range'].range-compact::-webkit-slider-thumb {
+  width: 11px;
+  height: 11px;
+  border-width: 1.5px;
+  box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 18%);
+}
+
+[data-theme='light'] input[type='range'] {
+  background: linear-gradient(
+    to right,
+    rgb(14 116 144 / 90%) 0%,
+    rgb(14 116 144 / 90%) var(--range-progress, 50%),
+    rgb(15 23 42 / 14%) var(--range-progress, 50%),
+    rgb(15 23 42 / 14%) 100%
+  );
+}
+
+[data-theme='light'] input[type='range']::-webkit-slider-thumb {
+  border-color: rgb(248 250 252);
+  background: rgb(14 116 144);
+}
+
 select option {
   background: #111827;
   color: #f1f5f9;

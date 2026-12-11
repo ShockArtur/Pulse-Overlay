@@ -20,7 +20,7 @@ export const MAX_WINDOW_HEIGHT = 1100
 export const DETACHED_WINDOW_WIDTH = 380
 export const DETACHED_WINDOW_HEIGHT = 320
 export const MIN_DETACHED_WIDTH = 280
-export const MIN_DETACHED_HEIGHT = 150
+export const MIN_DETACHED_HEIGHT = 72
 
 export const HOTKEY = 'CommandOrControl+Shift+Space'
 export const HOTKEY_ALT = 'CommandOrControl+Shift+M'
@@ -102,6 +102,7 @@ export const CORNER_LABELS: Record<Corner, string> = {
 
 export const SECTION_LABELS: Record<WidgetSection, string> = {
   messengers: 'Мессенджеры',
+  media: 'Медиа',
   news: 'Новости',
   weather: 'Погода',
   traffic: 'Пробки',
@@ -188,7 +189,7 @@ export function createDefaultSettings(): Settings {
     hiddenMessengers: [],
     enabledWebSessions: [],
     hiddenSections: [],
-    sectionOrder: ['messengers', 'news', 'weather', 'traffic', 'horoscope'],
+    sectionOrder: ['messengers', 'media', 'news', 'weather', 'traffic', 'horoscope'],
     weatherLocation: { ...DEFAULT_WEATHER_LOCATION },
     trafficLocation: { ...DEFAULT_TRAFFIC_LOCATION },
     dnd: { ...DEFAULT_DND_SETTINGS },

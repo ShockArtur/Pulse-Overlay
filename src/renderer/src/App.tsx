@@ -8,6 +8,7 @@ import {
   Download,
   GripVertical,
   MessagesSquare,
+  Music2,
   Newspaper,
   RefreshCw,
   Sparkles,
@@ -45,6 +46,7 @@ import {
 import { DndModal } from './components/DndModal'
 import { Header } from './components/Header'
 import { HoroscopeWidget } from './components/HoroscopeWidget'
+import { MediaWidget } from './components/MediaWidget'
 import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
 import { OnboardingModal } from './components/OnboardingModal'
@@ -61,6 +63,7 @@ const hasBridge = typeof window !== 'undefined' && typeof window.widgetApi !== '
 
 const SECTION_ICONS: Record<WidgetSection, LucideIcon> = {
   messengers: MessagesSquare,
+  media: Music2,
   news: Newspaper,
   weather: CloudSun,
   traffic: Car,
@@ -558,6 +561,8 @@ export default function App(): JSX.Element {
             {...commonProps}
           />
         )
+      case 'media':
+        return <MediaWidget {...commonProps} />
       case 'news':
         return (
           <NewsWidget
