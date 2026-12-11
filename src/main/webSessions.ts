@@ -19,6 +19,7 @@ interface SessionRuntime {
   lastNotificationAt: string | null
   lastNotificationKey: string
   lastNotificationTime: number
+  seenDomKeys: Set<string>
 }
 
 const runtimes = new Map<WebServiceId, SessionRuntime>()
@@ -63,10 +64,50 @@ function sendUpdate(): void {
 }
 
 export function parseUnreadFromTitle(title: string): number {
-  const match = title.match(/\((\d+)\)/)
-  if (!match) return 0
-  const value = Number(match[1])
-  return Number.isFinite(value) ? Math.min(99, Math.max(0, value)) : 0
+  const clean = title.trim()
+  if (!clean) return 0
+
+  const patterns = [
+    /\((\d+)\+?\)/,
+    /\[(\d+)\+?\]/,
+    /(\d+)\s+(?:нов(?:ое|ых|ые)\s+сообщен|сообщен|unread|new\s+message)/i,
+    /^\s*(\d{1,3})\+?\s*[·•|—-]/
+  ]
+
+  for (const pattern of patterns) {
+    const match = clean.match(pattern)
+    if (!match) continue
+    const value = Number(match[1])
+    if (Number.isFinite(value)) return Math.min(99, Math.max(0, value))
+  }
+
+  return 0
+}
+
+function applyUnreadCount(
+  id: WebServiceId,
+  runtime: SessionRuntime,
+  unread: number
+): void {
+  const clamped = Math.min(99, Math.max(0, Math.round(unread)))
+  if (clamped === runtime.unread) return
+  const prevUnread = runtime.unread
+  runtime.unread = clamped
+  const now = Date.now()
+  if (clamped > prevUnread && now - runtime.lastNotificationTime > 2_000) {
+    const meta = WEB_SERVICE_META[id]
+    const msg: WebMessage = {
+      id: `${id}-unread-${now}-${++notificationCounter}`,
+      title: meta.name,
+      body: clamped === 1 ? 'Новое сообщение' : `Новых сообщений: ${clamped}`,
+      receivedAt: new Date(now).toISOString()
+    }
+    runtime.messages = [msg, ...runtime.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
+    runtime.lastNotificationAt = msg.receivedAt
+    runtime.lastNotificationTime = now
+    pushWebMessage(id, msg)
+  }
+  sendUpdate()
 }
 
 function truncate(value: unknown, max: number): string {
@@ -143,7 +184,8 @@ export async function openWebSession(
     messages: cachedMessages,
     lastNotificationAt: cachedMessages[0]?.receivedAt ?? null,
     lastNotificationKey: '',
-    lastNotificationTime: 0
+    lastNotificationTime: 0,
+    seenDomKeys: new Set()
   }
   runtimes.set(id, runtime)
 
@@ -173,29 +215,15 @@ export async function openWebSession(
 
   const syncUnreadFromTitle = (title?: string): void => {
     const resolvedTitle = title ?? window.webContents.getTitle()
-    const unread = parseUnreadFromTitle(resolvedTitle)
-    if (unread !== runtime.unread) {
-      const prevUnread = runtime.unread
-      runtime.unread = unread
-      const now = Date.now()
-      if (unread > prevUnread && now - runtime.lastNotificationTime > 2_000) {
-        const msg: WebMessage = {
-          id: `${id}-unread-${now}-${++notificationCounter}`,
-          title: meta.name,
-          body: unread === 1 ? 'Новое сообщение' : `Новых сообщений: ${unread}`,
-          receivedAt: new Date(now).toISOString()
-        }
-        runtime.messages = [msg, ...runtime.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
-        runtime.lastNotificationAt = msg.receivedAt
-        runtime.lastNotificationTime = now
-        pushWebMessage(id, msg)
-      }
-      sendUpdate()
-    }
+    applyUnreadCount(id, runtime, parseUnreadFromTitle(resolvedTitle))
   }
 
   window.webContents.on('page-title-updated', (_event, title) => {
     syncUnreadFromTitle(title)
+  })
+
+  window.webContents.on('did-navigate-in-page', () => {
+    syncUnreadFromTitle()
   })
 
   window.webContents.on('did-finish-load', () => {
@@ -345,6 +373,7 @@ export function clearWebSessionMessages(id: WebServiceId): void {
     runtime.messages = []
     runtime.lastNotificationAt = null
     runtime.lastNotificationKey = ''
+    runtime.seenDomKeys.clear()
   }
   sendUpdate()
 }
@@ -413,5 +442,84 @@ export function registerWebSessionNotifications(): void {
     runtime.messages = [message, ...runtime.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
     pushWebMessage(id, message)
     sendUpdate()
+  })
+
+  ipcMain.on('web-session:badge', (event, rawCount) => {
+    if (disposed) return
+    const entry = getRuntimeBySender(event.sender)
+    if (!entry) return
+    const [id, runtime] = entry
+    const count =
+      typeof rawCount === 'number' && Number.isFinite(rawCount) ? Math.max(0, rawCount) : 0
+    applyUnreadCount(id, runtime, count)
+  })
+
+  ipcMain.on('web-session:dom-sync', (event, rawPayload) => {
+    if (disposed) return
+    const entry = getRuntimeBySender(event.sender)
+    if (!entry) return
+    const [id, runtime] = entry
+    if (!rawPayload || typeof rawPayload !== 'object') return
+
+    const payload = rawPayload as { unread?: unknown; items?: unknown }
+    const domUnread =
+      typeof payload.unread === 'number' && Number.isFinite(payload.unread)
+        ? Math.min(99, Math.max(0, Math.round(payload.unread)))
+        : 0
+    const rawItems = Array.isArray(payload.items) ? payload.items : []
+    const meta = WEB_SERVICE_META[id]
+    let changed = false
+
+    for (const rawItem of rawItems) {
+      if (!rawItem || typeof rawItem !== 'object') continue
+      const item = rawItem as Record<string, unknown>
+      const domKey = truncate(item.key, 300)
+      const title = truncate(item.title, 240)
+      const body = truncate(item.body, 1200)
+      if (!domKey || (!title && !body)) continue
+      if (runtime.seenDomKeys.has(domKey)) continue
+      runtime.seenDomKeys.add(domKey)
+      if (runtime.seenDomKeys.size > 200) {
+        const oldest = runtime.seenDomKeys.values().next().value
+        if (oldest !== undefined) runtime.seenDomKeys.delete(oldest)
+      }
+
+      const now = Date.now()
+      const msgKey = `${title}\u0000${body}`
+      const duplicateRecent =
+        msgKey === runtime.lastNotificationKey && now - runtime.lastNotificationTime < 5_000
+      if (duplicateRecent) continue
+
+      const alreadyTop =
+        runtime.messages[0]?.title === (title || meta.name) &&
+        runtime.messages[0]?.body === (body || title)
+      if (alreadyTop) continue
+
+      const message: WebMessage = {
+        id: `${id}-dom-${now}-${++notificationCounter}`,
+        title: title || meta.name,
+        body: body || title,
+        receivedAt: new Date(now).toISOString()
+      }
+      runtime.lastNotificationKey = msgKey
+      runtime.lastNotificationTime = now
+      runtime.lastNotificationAt = message.receivedAt
+      runtime.messages = [message, ...runtime.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
+      pushWebMessage(id, message)
+      changed = true
+    }
+
+    if (domUnread !== runtime.unread) {
+      if (changed) {
+        runtime.unread = domUnread
+      } else if (domUnread > 0 || Date.now() - runtime.lastNotificationTime > 4_000) {
+        applyUnreadCount(id, runtime, domUnread)
+        return
+      }
+    }
+
+    if (changed) {
+      sendUpdate()
+    }
   })
 }

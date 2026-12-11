@@ -252,6 +252,7 @@ function detectMessengerFromKeyword(text: string): WebServiceId | null {
   if (
     lower.includes('vk.com') ||
     lower.includes('vk.me') ||
+    lower.includes('vk.ru') ||
     lower.includes('vkontakte') ||
     lower.includes('вконтакте') ||
     lower.includes('vkmessenger') ||

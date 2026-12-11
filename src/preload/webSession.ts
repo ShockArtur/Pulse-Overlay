@@ -1,8 +1,20 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron'
 
+interface DomSyncItem {
+  key: string
+  title: string
+  body: string
+}
+
 contextBridge.exposeInMainWorld('__pulseNotify', {
   notify: (payload: { title?: string; body?: string; tag?: string; icon?: string }) => {
     ipcRenderer.send('web-session:notification', payload)
+  },
+  badge: (count: number | null) => {
+    ipcRenderer.send('web-session:badge', count)
+  },
+  domSync: (payload: { unread: number; items: DomSyncItem[] }) => {
+    ipcRenderer.send('web-session:dom-sync', payload)
   }
 })
 
@@ -26,17 +38,50 @@ const patch = `(() => {
 
   const NativeNotification = window.Notification;
   if (NativeNotification) {
+    const resolvePermissionValue = (perm) => (perm === 'denied' ? 'denied' : 'granted');
+
     const WrappedNotification = function (title, options) {
       forward(title, options);
-      return new NativeNotification(title, options);
+      try {
+        return new NativeNotification(title, options);
+      } catch (_) {
+        return {
+          title: typeof title === 'string' ? title : String(title ?? ''),
+          body: typeof options?.body === 'string' ? options.body : '',
+          onclick: null,
+          onclose: null,
+          onerror: null,
+          onshow: null,
+          close() {},
+          addEventListener() {},
+          removeEventListener() {},
+          dispatchEvent() { return true; }
+        };
+      }
     };
     WrappedNotification.prototype = NativeNotification.prototype;
-    WrappedNotification.requestPermission = NativeNotification.requestPermission
-      ? NativeNotification.requestPermission.bind(NativeNotification)
-      : undefined;
+    WrappedNotification.requestPermission = function (callback) {
+      let promise;
+      try {
+        promise = NativeNotification.requestPermission
+          ? Promise.resolve(NativeNotification.requestPermission.call(NativeNotification)).then(
+              resolvePermissionValue,
+              () => 'granted'
+            )
+          : Promise.resolve('granted');
+      } catch (_) {
+        promise = Promise.resolve('granted');
+      }
+      if (typeof callback === 'function') {
+        promise.then((result) => {
+          try { callback(result); } catch (_) {}
+        });
+      }
+      return promise;
+    };
     WrappedNotification.maxActions = NativeNotification.maxActions;
     Object.defineProperty(WrappedNotification, 'permission', {
-      get: () => (NativeNotification.permission === 'denied' ? 'denied' : 'granted')
+      get: () => resolvePermissionValue(NativeNotification.permission)
     });
     Object.defineProperty(window, 'Notification', {
       configurable: true,
@@ -44,12 +89,49 @@ const patch = `(() => {
     });
   }
 
+  if (navigator.permissions?.query) {
+    try {
+      const originalQuery = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = function (descriptor) {
+        if (descriptor && descriptor.name === 'notifications') {
+          return originalQuery(descriptor)
+            .then((status) => {
+              if (status && (status.state === 'granted' || status.state === 'denied')) {
+                return status;
+              }
+              return {
+                state: 'granted',
+                name: 'notifications',
+                onchange: null,
+                addEventListener() {},
+                removeEventListener() {},
+                dispatchEvent() { return true; }
+              };
+            })
+            .catch(() => ({
+              state: 'granted',
+              name: 'notifications',
+              onchange: null,
+              addEventListener() {},
+              removeEventListener() {},
+              dispatchEvent() { return true; }
+            }));
+        }
+        return originalQuery(descriptor);
+      };
+    } catch (_) {}
+  }
+
   const registration = window.ServiceWorkerRegistration;
   if (registration?.prototype?.showNotification) {
     const original = registration.prototype.showNotification;
     registration.prototype.showNotification = function (title, options) {
       forward(title, options);
-      return original.apply(this, arguments);
+      try {
+        return Promise.resolve(original.apply(this, arguments)).catch(() => undefined);
+      } catch (_) {
+        return Promise.resolve(undefined);
+      }
     };
   }
 
@@ -57,13 +139,151 @@ const patch = `(() => {
     try {
       Object.defineProperty(window.Navigator.prototype, 'setAppBadge', {
         configurable: true,
-        value: () => Promise.resolve()
+        value: (contents) => {
+          try {
+            const count =
+              typeof contents === 'number' && Number.isFinite(contents)
+                ? Math.max(0, Math.round(contents))
+                : 1;
+            bridge.badge(count);
+          } catch (_) {}
+          return Promise.resolve();
+        }
       });
       Object.defineProperty(window.Navigator.prototype, 'clearAppBadge', {
         configurable: true,
-        value: () => Promise.resolve()
+        value: () => {
+          try {
+            bridge.badge(0);
+          } catch (_) {}
+          return Promise.resolve();
+        }
       });
     } catch (_) {}
+  }
+
+  const host = (location.hostname || '').toLowerCase();
+  const isVkHost =
+    host === 'vk.me' ||
+    host.endsWith('.vk.me') ||
+    host === 'vk.com' ||
+    host.endsWith('.vk.com') ||
+    host === 'vk.ru' ||
+    host.endsWith('.vk.ru');
+
+  if (isVkHost) {
+    const parseCounterText = (raw) => {
+      if (!raw) return 0;
+      const clean = String(raw).trim();
+      const plusMatch = clean.match(/^(\\d+)\\+?$/);
+      if (plusMatch) return Math.min(99, Math.max(0, Number(plusMatch[1])));
+      const wordMatch = clean.match(/(\\d+)\\s+(?:непрочитан|нов)/i);
+      if (wordMatch) return Math.min(99, Math.max(0, Number(wordMatch[1])));
+      return 0;
+    };
+
+    const isTimeLike = (text) =>
+      /^(\\d{1,2}:\\d{2}|сегодня|вчера|только что|\\d+\\s*(?:м|мин|ч|д)\\.?)$/i.test(text);
+
+    const extractVkRows = () => {
+      const candidates = document.querySelectorAll(
+        'a[href*="/convo/"], a[href*="sel="], [data-testid*="convo" i], [class*="ConvoListItem" i], [class*="DialogItem" i], [role="listitem"]'
+      );
+      const items = [];
+      const seenElements = new Set();
+      let sumUnread = 0;
+
+      for (const row of candidates) {
+        if (!(row instanceof HTMLElement)) continue;
+        if (row.closest('nav, header, [role="tablist"], [role="tab"]')) continue;
+        if (seenElements.has(row)) continue;
+        seenElements.add(row);
+
+        const badgeEl = row.querySelector(
+          '.vkuiCounter__host, [class*="Counter__host"], [class*="unread" i], [class*="Unread" i], [aria-label*="непрочитан" i]'
+        );
+        if (!badgeEl) continue;
+
+        const badgeCount =
+          parseCounterText(badgeEl.textContent) ||
+          parseCounterText(badgeEl.getAttribute('aria-label'));
+        if (badgeCount <= 0) continue;
+
+        sumUnread += badgeCount;
+
+        const badgeText = (badgeEl.textContent || '').trim();
+        const rawLines = (row.innerText || '')
+          .split(/\\r?\\n+/)
+          .map((line) => line.replace(/\\s+/g, ' ').trim())
+          .filter((line) => line.length > 0 && line !== badgeText && !/^\\d+\\+?$/.test(line) && !isTimeLike(line));
+
+        if (rawLines.length === 0) continue;
+        const title = rawLines[0].slice(0, 120);
+        const body = (rawLines.slice(1).join(' · ') || 'Непрочитанное сообщение').slice(0, 300);
+        const href = row.getAttribute('href') || row.getAttribute('data-testid') || title;
+        items.push({
+          key: href + '\\u0000' + title + '\\u0000' + body + '\\u0000' + badgeCount,
+          title,
+          body
+        });
+        if (items.length >= 10) break;
+      }
+
+      if (sumUnread === 0) {
+        const navBadges = document.querySelectorAll(
+          '.vkuiTabbarItem__tabbarItemIndicatorCounter, [aria-label*="непрочитан" i], [class*="Navigation" i] .vkuiCounter__host'
+        );
+        for (const el of navBadges) {
+          const val = parseCounterText(el.textContent) || parseCounterText(el.getAttribute('aria-label'));
+          if (val > sumUnread) sumUnread = val;
+        }
+      }
+
+      return { unread: Math.min(99, sumUnread), items };
+    };
+
+    let lastSig = '';
+    let scanTimer = 0;
+
+    const scanVk = () => {
+      try {
+        const snapshot = extractVkRows();
+        const sig = JSON.stringify(snapshot);
+        if (sig !== lastSig) {
+          lastSig = sig;
+          bridge.domSync(snapshot);
+        }
+      } catch (_) {}
+    };
+
+    const scheduleScan = () => {
+      if (scanTimer) return;
+      scanTimer = window.setTimeout(() => {
+        scanTimer = 0;
+        scanVk();
+      }, 900);
+    };
+
+    const attachObserver = () => {
+      if (!document.body) {
+        window.setTimeout(attachObserver, 400);
+        return;
+      }
+      const observer = new MutationObserver(scheduleScan);
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true
+      });
+      window.setInterval(scanVk, 4000);
+      window.setTimeout(scanVk, 1500);
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', attachObserver, { once: true });
+    } else {
+      attachObserver();
+    }
   }
 })();`
 
