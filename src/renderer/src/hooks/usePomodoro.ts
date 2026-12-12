@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type PomodoroPhase = 'focus' | 'break' | 'longBreak'
 export type PomodoroPresetId = '25-5' | '50-10' | '15-3' | 'custom'
+export type TimerKind = 'pomodoro' | 'timer'
 
 export interface PomodoroPreset {
   id: Exclude<PomodoroPresetId, 'custom'>
@@ -262,6 +263,8 @@ export interface PomodoroController {
   anyPaused: boolean
   soundEnabled: boolean
   justFinished: boolean
+  lastFinishedKind: TimerKind | null
+  finishSeq: number
   startOrPausePomodoro: () => void
   resetPomodoro: () => void
   skipPomodoroPhase: () => void
@@ -279,6 +282,10 @@ export interface PomodoroController {
 export function usePomodoro(): PomodoroController {
   const [state, setState] = useState<StoredCombinedState>(() => loadInitialState())
   const [justFinished, setJustFinished] = useState(false)
+  const [finishInfo, setFinishInfo] = useState<{ kind: TimerKind | null; seq: number }>({
+    kind: null,
+    seq: 0
+  })
 
   useEffect(() => {
     try {
@@ -318,6 +325,7 @@ export function usePomodoro(): PomodoroController {
         let nextPomodoro = prev.pomodoro
         let nextTimer = prev.timer
         let finishedChimeFocus: boolean | null = null
+        let finishedKind: TimerKind | null = null
 
         if (prev.pomodoro.running && prev.pomodoro.endAt !== null) {
           const left = prev.pomodoro.endAt - now
@@ -325,6 +333,7 @@ export function usePomodoro(): PomodoroController {
             nextPomodoro = { ...prev.pomodoro, remainingMs: left }
           } else {
             finishedChimeFocus = prev.pomodoro.phase === 'focus'
+            finishedKind = 'pomodoro'
             const nextCompleted =
               prev.pomodoro.phase === 'focus'
                 ? prev.pomodoro.completedSessions + 1
@@ -354,6 +363,7 @@ export function usePomodoro(): PomodoroController {
             nextTimer = { ...prev.timer, remainingMs: left }
           } else {
             if (finishedChimeFocus === null) finishedChimeFocus = true
+            finishedKind = 'timer'
             nextTimer = {
               ...prev.timer,
               running: false,
@@ -366,6 +376,10 @@ export function usePomodoro(): PomodoroController {
         if (finishedChimeFocus !== null) {
           if (prev.soundEnabled) playCompletionChime(finishedChimeFocus)
           setJustFinished(true)
+          if (finishedKind) {
+            const kind = finishedKind
+            setFinishInfo((info) => ({ kind, seq: info.seq + 1 }))
+          }
         }
 
         if (nextPomodoro === prev.pomodoro && nextTimer === prev.timer) return prev
@@ -581,6 +595,8 @@ export function usePomodoro(): PomodoroController {
     anyPaused: pomodoroIsPaused || timerIsPaused,
     soundEnabled: state.soundEnabled,
     justFinished,
+    lastFinishedKind: finishInfo.kind,
+    finishSeq: finishInfo.seq,
     startOrPausePomodoro,
     resetPomodoro,
     skipPomodoroPhase,

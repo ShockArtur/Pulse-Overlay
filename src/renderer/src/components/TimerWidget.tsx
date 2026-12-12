@@ -69,6 +69,12 @@ export function TimerWidget({
     setTimerSecInput(String(timer.seconds))
   }, [timer.minutes, timer.seconds])
 
+  useEffect(() => {
+    if (controller.finishSeq > 0 && controller.lastFinishedKind) {
+      setActiveView(controller.lastFinishedKind)
+    }
+  }, [controller.finishSeq, controller.lastFinishedKind])
+
   const pomodoroProgress =
     pomodoro.totalMs > 0
       ? Math.min(
