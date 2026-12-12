@@ -51,6 +51,29 @@ export function Header({
 
   const untilLabel = formatUntilTime(dndStatus.until)
 
+  const pomoActive = pomodoro.pomodoro.running || pomodoro.pomodoro.isPaused
+  const timerActive = pomodoro.timer.running || pomodoro.timer.isPaused
+  const showTimerChip = pomoActive || timerActive
+
+  const headerTimerText =
+    pomoActive && timerActive
+      ? `${formatCountdown(pomodoro.pomodoro.remainingMs)} · ${formatCountdown(pomodoro.timer.remainingMs)}`
+      : pomoActive
+        ? formatCountdown(pomodoro.pomodoro.remainingMs)
+        : formatCountdown(pomodoro.timer.remainingMs)
+
+  const timerTooltipParts: string[] = []
+  if (pomoActive) {
+    timerTooltipParts.push(
+      `Помодоро (${pomodoro.pomodoro.phase === 'focus' ? 'Фокус' : 'Перерыв'}): ${formatCountdown(pomodoro.pomodoro.remainingMs)}`
+    )
+  }
+  if (timerActive) {
+    timerTooltipParts.push(`Таймер: ${formatCountdown(pomodoro.timer.remainingMs)}`)
+  }
+  const timerTooltip =
+    timerTooltipParts.length > 0 ? timerTooltipParts.join(' · ') : 'Помодоро и таймер'
+
   const hideWindow = (): void => {
     void window.widgetApi.window.hide()
   }
@@ -79,36 +102,28 @@ export function Header({
         <button
           type="button"
           onClick={onTogglePomodoroMenu}
-          aria-pressed={pomodoro.running}
+          aria-pressed={pomodoro.anyRunning}
           aria-expanded={pomodoroMenuOpen}
           className={`relative flex h-7 items-center justify-center gap-1 rounded-lg transition hover:bg-white/[0.07] active:scale-95 ${
-            pomodoro.running || pomodoro.isPaused ? 'px-1.5' : 'w-7'
+            showTimerChip ? 'px-1.5' : 'w-7'
           } ${
             pomodoro.justFinished
               ? 'animate-pulse bg-emerald-400/20 text-emerald-200'
-              : pomodoro.running
-                ? pomodoro.mode === 'timer' || pomodoro.phase === 'focus'
-                  ? 'bg-cyan-300/10 text-cyan-200'
-                  : 'bg-emerald-300/10 text-emerald-200'
-                : pomodoro.isPaused
+              : pomodoro.anyRunning
+                ? pomoActive && !pomodoro.timer.running && pomodoro.pomodoro.phase !== 'focus'
+                  ? 'bg-emerald-300/10 text-emerald-200'
+                  : 'bg-cyan-300/10 text-cyan-200'
+                : pomodoro.anyPaused
                   ? 'bg-amber-300/10 text-amber-200'
                   : 'text-slate-400 hover:text-slate-200'
           }`}
-          title={
-            pomodoro.running || pomodoro.isPaused
-              ? `${
-                  pomodoro.mode === 'timer'
-                    ? 'Таймер'
-                    : `Помодоро (${pomodoro.phase === 'focus' ? 'Фокус' : 'Перерыв'})`
-                }: ${formatCountdown(pomodoro.remainingMs)}`
-              : 'Таймер и Помодоро'
-          }
+          title={timerTooltip}
           aria-label="Таймер и Помодоро"
         >
-          <Timer size={13} className={pomodoro.running || pomodoro.isPaused ? '' : 'opacity-70'} />
-          {pomodoro.running || pomodoro.isPaused ? (
+          <Timer size={13} className={showTimerChip ? '' : 'opacity-70'} />
+          {showTimerChip ? (
             <span className="font-mono text-[10px] font-medium tabular-nums">
-              {formatCountdown(pomodoro.remainingMs)}
+              {headerTimerText}
             </span>
           ) : null}
         </button>

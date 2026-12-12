@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type PomodoroMode = 'pomodoro' | 'timer'
 export type PomodoroPhase = 'focus' | 'break' | 'longBreak'
 export type PomodoroPresetId = '25-5' | '50-10' | '15-3' | 'custom'
 
@@ -20,121 +19,181 @@ export const POMODORO_PRESETS: Record<Exclude<PomodoroPresetId, 'custom'>, Pomod
 
 export const SIMPLE_TIMER_PRESETS = [5, 10, 15, 30, 60] as const
 
-interface StoredPomodoroState {
-  mode: PomodoroMode
+interface StoredPomodoroChannel {
   presetId: PomodoroPresetId
   customFocusMin: number
   customBreakMin: number
-  simpleTimerMin: number
   phase: PomodoroPhase
   running: boolean
   endAt: number | null
   remainingMs: number
   completedSessions: number
+}
+
+interface StoredTimerChannel {
+  minutes: number
+  running: boolean
+  endAt: number | null
+  remainingMs: number
+}
+
+interface StoredCombinedState {
+  pomodoro: StoredPomodoroChannel
+  timer: StoredTimerChannel
   soundEnabled: boolean
 }
 
-const STORAGE_KEY = 'pulse:pomodoro-v1'
+const STORAGE_KEY = 'pulse:pomodoro-v2'
+const LEGACY_STORAGE_KEY = 'pulse:pomodoro-v1'
 
 function clampInt(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min
   return Math.min(max, Math.max(min, Math.round(value)))
 }
 
-function getPhaseDurationMs(state: Pick<StoredPomodoroState, 'mode' | 'presetId' | 'customFocusMin' | 'customBreakMin' | 'simpleTimerMin' | 'phase'>): number {
-  if (state.mode === 'timer') {
-    return clampInt(state.simpleTimerMin, 1, 300) * 60_000
-  }
-  if (state.presetId === 'custom') {
-    const focusMin = clampInt(state.customFocusMin, 1, 180)
-    const breakMin = clampInt(state.customBreakMin, 1, 60)
-    if (state.phase === 'focus') return focusMin * 60_000
-    if (state.phase === 'longBreak') return Math.min(60, breakMin * 3) * 60_000
+function getPomodoroDurationMs(
+  channel: Pick<StoredPomodoroChannel, 'presetId' | 'customFocusMin' | 'customBreakMin' | 'phase'>
+): number {
+  if (channel.presetId === 'custom') {
+    const focusMin = clampInt(channel.customFocusMin, 1, 180)
+    const breakMin = clampInt(channel.customBreakMin, 1, 60)
+    if (channel.phase === 'focus') return focusMin * 60_000
+    if (channel.phase === 'longBreak') return Math.min(60, breakMin * 3) * 60_000
     return breakMin * 60_000
   }
-  const preset = POMODORO_PRESETS[state.presetId] ?? POMODORO_PRESETS['25-5']
-  if (state.phase === 'focus') return preset.focusMin * 60_000
-  if (state.phase === 'longBreak') return preset.longBreakMin * 60_000
+  const preset = POMODORO_PRESETS[channel.presetId] ?? POMODORO_PRESETS['25-5']
+  if (channel.phase === 'focus') return preset.focusMin * 60_000
+  if (channel.phase === 'longBreak') return preset.longBreakMin * 60_000
   return preset.breakMin * 60_000
 }
 
-function createDefaultState(): StoredPomodoroState {
-  const base: StoredPomodoroState = {
-    mode: 'pomodoro',
-    presetId: '25-5',
-    customFocusMin: 30,
-    customBreakMin: 5,
-    simpleTimerMin: 10,
-    phase: 'focus',
-    running: false,
-    endAt: null,
-    remainingMs: 25 * 60_000,
-    completedSessions: 0,
-    soundEnabled: true
-  }
-  return base
+function getTimerDurationMs(minutes: number): number {
+  return clampInt(minutes, 1, 300) * 60_000
 }
 
-function loadInitialState(): StoredPomodoroState {
-  const fallback = createDefaultState()
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return fallback
-    const parsed = JSON.parse(raw) as Partial<StoredPomodoroState>
-    const mode: PomodoroMode = parsed.mode === 'timer' ? 'timer' : 'pomodoro'
-    const presetId: PomodoroPresetId =
-      parsed.presetId === 'custom' || (parsed.presetId && parsed.presetId in POMODORO_PRESETS)
-        ? parsed.presetId
-        : '25-5'
-    const phase: PomodoroPhase =
-      parsed.phase === 'focus' || parsed.phase === 'break' || parsed.phase === 'longBreak'
-        ? parsed.phase
-        : 'focus'
-    const customFocusMin =
-      typeof parsed.customFocusMin === 'number' ? clampInt(parsed.customFocusMin, 1, 180) : 30
-    const customBreakMin =
-      typeof parsed.customBreakMin === 'number' ? clampInt(parsed.customBreakMin, 1, 60) : 5
-    const simpleTimerMin =
-      typeof parsed.simpleTimerMin === 'number' ? clampInt(parsed.simpleTimerMin, 1, 300) : 10
-
-    const nextBase: StoredPomodoroState = {
-      mode,
-      presetId,
-      customFocusMin,
-      customBreakMin,
-      simpleTimerMin,
-      phase,
+function createDefaultState(): StoredCombinedState {
+  return {
+    pomodoro: {
+      presetId: '25-5',
+      customFocusMin: 30,
+      customBreakMin: 5,
+      phase: 'focus',
       running: false,
       endAt: null,
-      remainingMs: 0,
-      completedSessions:
-        typeof parsed.completedSessions === 'number' ? Math.max(0, parsed.completedSessions) : 0,
-      soundEnabled: parsed.soundEnabled !== false
-    }
-    const fallbackMs = getPhaseDurationMs(nextBase)
-    const remainingMs =
-      typeof parsed.remainingMs === 'number' && parsed.remainingMs > 0
-        ? parsed.remainingMs
-        : fallbackMs
-    const running = Boolean(parsed.running) && typeof parsed.endAt === 'number'
-    const endAt = running && typeof parsed.endAt === 'number' ? parsed.endAt : null
-    const liveRemaining = endAt ? Math.max(0, endAt - Date.now()) : remainingMs
+      remainingMs: 25 * 60_000,
+      completedSessions: 0
+    },
+    timer: {
+      minutes: 10,
+      running: false,
+      endAt: null,
+      remainingMs: 10 * 60_000
+    },
+    soundEnabled: true
+  }
+}
 
-    if (running && liveRemaining === 0) {
+function sanitizePomodoroChannel(raw: Partial<StoredPomodoroChannel> | undefined): StoredPomodoroChannel {
+  const defaults = createDefaultState().pomodoro
+  if (!raw || typeof raw !== 'object') return defaults
+  const presetId: PomodoroPresetId =
+    raw.presetId === 'custom' || (raw.presetId && raw.presetId in POMODORO_PRESETS)
+      ? raw.presetId
+      : defaults.presetId
+  const phase: PomodoroPhase =
+    raw.phase === 'focus' || raw.phase === 'break' || raw.phase === 'longBreak'
+      ? raw.phase
+      : defaults.phase
+  const customFocusMin =
+    typeof raw.customFocusMin === 'number' ? clampInt(raw.customFocusMin, 1, 180) : defaults.customFocusMin
+  const customBreakMin =
+    typeof raw.customBreakMin === 'number' ? clampInt(raw.customBreakMin, 1, 60) : defaults.customBreakMin
+  const completedSessions =
+    typeof raw.completedSessions === 'number' ? Math.max(0, raw.completedSessions) : 0
+
+  const base: StoredPomodoroChannel = {
+    presetId,
+    customFocusMin,
+    customBreakMin,
+    phase,
+    running: false,
+    endAt: null,
+    remainingMs: 0,
+    completedSessions
+  }
+  const fallbackMs = getPomodoroDurationMs(base)
+  const remainingMs =
+    typeof raw.remainingMs === 'number' && raw.remainingMs > 0 ? raw.remainingMs : fallbackMs
+  const running = Boolean(raw.running) && typeof raw.endAt === 'number'
+  const endAt = running && typeof raw.endAt === 'number' ? raw.endAt : null
+  const liveRemaining = endAt ? Math.max(0, endAt - Date.now()) : remainingMs
+
+  if (running && liveRemaining === 0) {
+    return { ...base, running: false, endAt: null, remainingMs: fallbackMs }
+  }
+  return { ...base, running, endAt, remainingMs: liveRemaining }
+}
+
+function sanitizeTimerChannel(raw: Partial<StoredTimerChannel> | undefined): StoredTimerChannel {
+  const defaults = createDefaultState().timer
+  if (!raw || typeof raw !== 'object') return defaults
+  const minutes =
+    typeof raw.minutes === 'number' ? clampInt(raw.minutes, 1, 300) : defaults.minutes
+  const fallbackMs = getTimerDurationMs(minutes)
+  const remainingMs =
+    typeof raw.remainingMs === 'number' && raw.remainingMs > 0 ? raw.remainingMs : fallbackMs
+  const running = Boolean(raw.running) && typeof raw.endAt === 'number'
+  const endAt = running && typeof raw.endAt === 'number' ? raw.endAt : null
+  const liveRemaining = endAt ? Math.max(0, endAt - Date.now()) : remainingMs
+
+  if (running && liveRemaining === 0) {
+    return { minutes, running: false, endAt: null, remainingMs: fallbackMs }
+  }
+  return { minutes, running, endAt, remainingMs: liveRemaining }
+}
+
+function loadInitialState(): StoredCombinedState {
+  const fallback = createDefaultState()
+  try {
+    const rawV2 = localStorage.getItem(STORAGE_KEY)
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Partial<StoredCombinedState>
       return {
-        ...nextBase,
-        running: false,
-        endAt: null,
-        remainingMs: fallbackMs
+        pomodoro: sanitizePomodoroChannel(parsed.pomodoro),
+        timer: sanitizeTimerChannel(parsed.timer),
+        soundEnabled: parsed.soundEnabled !== false
       }
     }
-
-    return {
-      ...nextBase,
-      running,
-      endAt,
-      remainingMs: liveRemaining
+    const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY)
+    if (rawV1) {
+      const legacy = JSON.parse(rawV1) as Record<string, unknown>
+      const isTimer = legacy.mode === 'timer'
+      return {
+        pomodoro: sanitizePomodoroChannel(
+          isTimer
+            ? {
+                presetId: legacy.presetId as PomodoroPresetId,
+                customFocusMin: legacy.customFocusMin as number,
+                customBreakMin: legacy.customBreakMin as number,
+                phase: legacy.phase as PomodoroPhase,
+                completedSessions: legacy.completedSessions as number
+              }
+            : (legacy as Partial<StoredPomodoroChannel>)
+        ),
+        timer: sanitizeTimerChannel(
+          isTimer
+            ? {
+                minutes: legacy.simpleTimerMin as number,
+                running: legacy.running as boolean,
+                endAt: legacy.endAt as number | null,
+                remainingMs: legacy.remainingMs as number
+              }
+            : { minutes: legacy.simpleTimerMin as number }
+        ),
+        soundEnabled: legacy.soundEnabled !== false
+      }
     }
+    return fallback
   } catch {
     return fallback
   }
@@ -177,34 +236,38 @@ export function formatCountdown(ms: number): string {
   return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
 }
 
-export interface PomodoroController {
-  mode: PomodoroMode
-  presetId: PomodoroPresetId
-  customFocusMin: number
-  customBreakMin: number
-  simpleTimerMin: number
-  phase: PomodoroPhase
-  running: boolean
-  isPaused: boolean
-  remainingMs: number
+export interface PomodoroStateView extends StoredPomodoroChannel {
   totalMs: number
-  completedSessions: number
+  isPaused: boolean
+}
+
+export interface SimpleTimerStateView extends StoredTimerChannel {
+  totalMs: number
+  isPaused: boolean
+}
+
+export interface PomodoroController {
+  pomodoro: PomodoroStateView
+  timer: SimpleTimerStateView
+  anyRunning: boolean
+  anyPaused: boolean
   soundEnabled: boolean
   justFinished: boolean
-  setMode: (mode: PomodoroMode) => void
-  startOrPause: () => void
-  reset: () => void
-  skipPhase: () => void
-  selectPhase: (phase: PomodoroPhase) => void
-  selectPreset: (presetId: PomodoroPresetId) => void
+  startOrPausePomodoro: () => void
+  resetPomodoro: () => void
+  skipPomodoroPhase: () => void
+  selectPomodoroPhase: (phase: PomodoroPhase) => void
+  selectPomodoroPreset: (presetId: PomodoroPresetId) => void
   setCustomIntervals: (focusMin: number, breakMin: number) => void
+  startOrPauseTimer: () => void
+  resetTimer: () => void
   setSimpleTimerMinutes: (minutes: number) => void
   toggleSound: () => void
   clearFinishedFlag: () => void
 }
 
 export function usePomodoro(): PomodoroController {
-  const [state, setState] = useState<StoredPomodoroState>(() => loadInitialState())
+  const [state, setState] = useState<StoredCombinedState>(() => loadInitialState())
   const [justFinished, setJustFinished] = useState(false)
 
   useEffect(() => {
@@ -216,55 +279,77 @@ export function usePomodoro(): PomodoroController {
   }, [state])
 
   useEffect(() => {
-    if (!state.running || state.endAt === null) return
+    if (!state.pomodoro.running && !state.timer.running) return
+
     const tick = (): void => {
       const now = Date.now()
       setState((prev) => {
-        if (!prev.running || prev.endAt === null) return prev
-        const left = prev.endAt - now
-        if (left > 0) {
-          return { ...prev, remainingMs: left }
-        }
+        let nextPomodoro = prev.pomodoro
+        let nextTimer = prev.timer
+        let finishedChimeFocus: boolean | null = null
 
-        if (prev.soundEnabled) {
-          playCompletionChime(prev.mode === 'timer' || prev.phase === 'focus')
-        }
-        setJustFinished(true)
-
-        if (prev.mode === 'timer') {
-          return {
-            ...prev,
-            running: false,
-            endAt: null,
-            remainingMs: getPhaseDurationMs(prev)
+        if (prev.pomodoro.running && prev.pomodoro.endAt !== null) {
+          const left = prev.pomodoro.endAt - now
+          if (left > 0) {
+            nextPomodoro = { ...prev.pomodoro, remainingMs: left }
+          } else {
+            finishedChimeFocus = prev.pomodoro.phase === 'focus'
+            const nextCompleted =
+              prev.pomodoro.phase === 'focus'
+                ? prev.pomodoro.completedSessions + 1
+                : prev.pomodoro.completedSessions
+            const nextPhase: PomodoroPhase =
+              prev.pomodoro.phase === 'focus'
+                ? nextCompleted % 4 === 0
+                  ? 'longBreak'
+                  : 'break'
+                : 'focus'
+            const updated: StoredPomodoroChannel = {
+              ...prev.pomodoro,
+              phase: nextPhase,
+              running: false,
+              endAt: null,
+              remainingMs: 0,
+              completedSessions: nextCompleted
+            }
+            updated.remainingMs = getPomodoroDurationMs(updated)
+            nextPomodoro = updated
           }
         }
 
-        const nextCompleted =
-          prev.phase === 'focus' ? prev.completedSessions + 1 : prev.completedSessions
-        const nextPhase: PomodoroPhase =
-          prev.phase === 'focus'
-            ? nextCompleted % 4 === 0
-              ? 'longBreak'
-              : 'break'
-            : 'focus'
-        const updated: StoredPomodoroState = {
-          ...prev,
-          phase: nextPhase,
-          running: false,
-          endAt: null,
-          remainingMs: 0,
-          completedSessions: nextCompleted
+        if (prev.timer.running && prev.timer.endAt !== null) {
+          const left = prev.timer.endAt - now
+          if (left > 0) {
+            nextTimer = { ...prev.timer, remainingMs: left }
+          } else {
+            if (finishedChimeFocus === null) finishedChimeFocus = true
+            nextTimer = {
+              ...prev.timer,
+              running: false,
+              endAt: null,
+              remainingMs: getTimerDurationMs(prev.timer.minutes)
+            }
+          }
         }
-        updated.remainingMs = getPhaseDurationMs(updated)
-        return updated
+
+        if (finishedChimeFocus !== null) {
+          if (prev.soundEnabled) playCompletionChime(finishedChimeFocus)
+          setJustFinished(true)
+        }
+
+        if (nextPomodoro === prev.pomodoro && nextTimer === prev.timer) return prev
+        return {
+          ...prev,
+          pomodoro: nextPomodoro,
+          timer: nextTimer
+        }
       })
     }
 
     tick()
-    const timer = window.setInterval(tick, 250)
-    return () => window.clearInterval(timer)
-  }, [state.endAt, state.running])
+    const interval = window.setInterval(tick, 250)
+    return () => window.clearInterval(interval)
+  }, [state.pomodoro.endAt, state.pomodoro.running, state.timer.endAt, state.timer.running])
 
   useEffect(() => {
     if (!justFinished) return
@@ -272,134 +357,159 @@ export function usePomodoro(): PomodoroController {
     return () => window.clearTimeout(timer)
   }, [justFinished])
 
-  const setMode = useCallback((mode: PomodoroMode) => {
+  const startOrPausePomodoro = useCallback(() => {
     setJustFinished(false)
     setState((prev) => {
-      const next: StoredPomodoroState = {
-        ...prev,
-        mode,
-        running: false,
-        endAt: null
-      }
-      next.remainingMs = getPhaseDurationMs(next)
-      return next
-    })
-  }, [])
-
-  const startOrPause = useCallback(() => {
-    setJustFinished(false)
-    setState((prev) => {
-      if (prev.running && prev.endAt !== null) {
+      const p = prev.pomodoro
+      if (p.running && p.endAt !== null) {
         return {
           ...prev,
-          running: false,
-          endAt: null,
-          remainingMs: Math.max(1000, prev.endAt - Date.now())
+          pomodoro: {
+            ...p,
+            running: false,
+            endAt: null,
+            remainingMs: Math.max(1000, p.endAt - Date.now())
+          }
         }
       }
-      const duration = prev.remainingMs > 0 ? prev.remainingMs : getPhaseDurationMs(prev)
+      const duration = p.remainingMs > 0 ? p.remainingMs : getPomodoroDurationMs(p)
       return {
         ...prev,
-        running: true,
-        endAt: Date.now() + duration,
-        remainingMs: duration
+        pomodoro: {
+          ...p,
+          running: true,
+          endAt: Date.now() + duration,
+          remainingMs: duration
+        }
       }
     })
   }, [])
 
-  const reset = useCallback(() => {
+  const resetPomodoro = useCallback(() => {
     setJustFinished(false)
     setState((prev) => ({
       ...prev,
-      running: false,
-      endAt: null,
-      remainingMs: getPhaseDurationMs(prev)
+      pomodoro: {
+        ...prev.pomodoro,
+        running: false,
+        endAt: null,
+        remainingMs: getPomodoroDurationMs(prev.pomodoro)
+      }
     }))
   }, [])
 
-  const skipPhase = useCallback(() => {
+  const skipPomodoroPhase = useCallback(() => {
     setJustFinished(false)
     setState((prev) => {
-      if (prev.mode === 'timer') {
-        return {
-          ...prev,
-          running: false,
-          endAt: null,
-          remainingMs: getPhaseDurationMs(prev)
-        }
-      }
-      const nextPhase: PomodoroPhase = prev.phase === 'focus' ? 'break' : 'focus'
-      const next: StoredPomodoroState = {
-        ...prev,
+      const nextPhase: PomodoroPhase = prev.pomodoro.phase === 'focus' ? 'break' : 'focus'
+      const next: StoredPomodoroChannel = {
+        ...prev.pomodoro,
         phase: nextPhase,
         running: false,
         endAt: null
       }
-      next.remainingMs = getPhaseDurationMs(next)
-      return next
+      next.remainingMs = getPomodoroDurationMs(next)
+      return { ...prev, pomodoro: next }
     })
   }, [])
 
-  const selectPhase = useCallback((phase: PomodoroPhase) => {
+  const selectPomodoroPhase = useCallback((phase: PomodoroPhase) => {
     setJustFinished(false)
     setState((prev) => {
-      const next: StoredPomodoroState = {
-        ...prev,
+      const next: StoredPomodoroChannel = {
+        ...prev.pomodoro,
         phase,
         running: false,
         endAt: null
       }
-      next.remainingMs = getPhaseDurationMs(next)
-      return next
+      next.remainingMs = getPomodoroDurationMs(next)
+      return { ...prev, pomodoro: next }
     })
   }, [])
 
-  const selectPreset = useCallback((presetId: PomodoroPresetId) => {
+  const selectPomodoroPreset = useCallback((presetId: PomodoroPresetId) => {
     setJustFinished(false)
     setState((prev) => {
-      const next: StoredPomodoroState = {
-        ...prev,
-        mode: 'pomodoro',
+      const next: StoredPomodoroChannel = {
+        ...prev.pomodoro,
         presetId,
         phase: 'focus',
         running: false,
         endAt: null
       }
-      next.remainingMs = getPhaseDurationMs(next)
-      return next
+      next.remainingMs = getPomodoroDurationMs(next)
+      return { ...prev, pomodoro: next }
     })
   }, [])
 
   const setCustomIntervals = useCallback((focusMin: number, breakMin: number) => {
     setJustFinished(false)
     setState((prev) => {
-      const next: StoredPomodoroState = {
-        ...prev,
-        mode: 'pomodoro',
+      const next: StoredPomodoroChannel = {
+        ...prev.pomodoro,
         presetId: 'custom',
         customFocusMin: clampInt(focusMin, 1, 180),
-        customBreakMin: clampInt(breakMin, 1, 60),
-        running: false,
-        endAt: null
+        customBreakMin: clampInt(breakMin, 1, 60)
       }
-      next.remainingMs = getPhaseDurationMs(next)
-      return next
+      if (!next.running) {
+        next.remainingMs = getPomodoroDurationMs(next)
+      }
+      return { ...prev, pomodoro: next }
     })
+  }, [])
+
+  const startOrPauseTimer = useCallback(() => {
+    setJustFinished(false)
+    setState((prev) => {
+      const t = prev.timer
+      if (t.running && t.endAt !== null) {
+        return {
+          ...prev,
+          timer: {
+            ...t,
+            running: false,
+            endAt: null,
+            remainingMs: Math.max(1000, t.endAt - Date.now())
+          }
+        }
+      }
+      const duration = t.remainingMs > 0 ? t.remainingMs : getTimerDurationMs(t.minutes)
+      return {
+        ...prev,
+        timer: {
+          ...t,
+          running: true,
+          endAt: Date.now() + duration,
+          remainingMs: duration
+        }
+      }
+    })
+  }, [])
+
+  const resetTimer = useCallback(() => {
+    setJustFinished(false)
+    setState((prev) => ({
+      ...prev,
+      timer: {
+        ...prev.timer,
+        running: false,
+        endAt: null,
+        remainingMs: getTimerDurationMs(prev.timer.minutes)
+      }
+    }))
   }, [])
 
   const setSimpleTimerMinutes = useCallback((minutes: number) => {
     setJustFinished(false)
-    setState((prev) => {
-      const next: StoredPomodoroState = {
-        ...prev,
-        mode: 'timer',
-        simpleTimerMin: clampInt(minutes, 1, 300),
-        running: false,
-        endAt: null
+    const clamped = clampInt(minutes, 1, 300)
+    setState((prev) => ({
+      ...prev,
+      timer: {
+        ...prev.timer,
+        minutes: clamped,
+        ...(prev.timer.running ? {} : { remainingMs: getTimerDurationMs(clamped) })
       }
-      next.remainingMs = getPhaseDurationMs(next)
-      return next
-    })
+    }))
   }, [])
 
   const toggleSound = useCallback(() => {
@@ -410,30 +520,34 @@ export function usePomodoro(): PomodoroController {
     setJustFinished(false)
   }, [])
 
-  const totalMs = getPhaseDurationMs(state)
-  const isPaused = !state.running && state.remainingMs < totalMs
+  const pomodoroTotalMs = getPomodoroDurationMs(state.pomodoro)
+  const pomodoroIsPaused = !state.pomodoro.running && state.pomodoro.remainingMs < pomodoroTotalMs
+  const timerTotalMs = getTimerDurationMs(state.timer.minutes)
+  const timerIsPaused = !state.timer.running && state.timer.remainingMs < timerTotalMs
 
   return {
-    mode: state.mode,
-    presetId: state.presetId,
-    customFocusMin: state.customFocusMin,
-    customBreakMin: state.customBreakMin,
-    simpleTimerMin: state.simpleTimerMin,
-    phase: state.phase,
-    running: state.running,
-    isPaused,
-    remainingMs: state.remainingMs,
-    totalMs,
-    completedSessions: state.completedSessions,
+    pomodoro: {
+      ...state.pomodoro,
+      totalMs: pomodoroTotalMs,
+      isPaused: pomodoroIsPaused
+    },
+    timer: {
+      ...state.timer,
+      totalMs: timerTotalMs,
+      isPaused: timerIsPaused
+    },
+    anyRunning: state.pomodoro.running || state.timer.running,
+    anyPaused: pomodoroIsPaused || timerIsPaused,
     soundEnabled: state.soundEnabled,
     justFinished,
-    setMode,
-    startOrPause,
-    reset,
-    skipPhase,
-    selectPhase,
-    selectPreset,
+    startOrPausePomodoro,
+    resetPomodoro,
+    skipPomodoroPhase,
+    selectPomodoroPhase,
+    selectPomodoroPreset,
     setCustomIntervals,
+    startOrPauseTimer,
+    resetTimer,
     setSimpleTimerMinutes,
     toggleSound,
     clearFinishedFlag
