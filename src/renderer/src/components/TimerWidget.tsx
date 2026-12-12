@@ -122,13 +122,6 @@ export function TimerWidget({
       <SectionHeader
         icon={<Timer size={14} />}
         title="Помодоро и таймер"
-        meta={
-          pomodoro.completedSessions > 0 ? (
-            <span className="text-[10px] text-slate-400">
-              сессий: {pomodoro.completedSessions}
-            </span>
-          ) : undefined
-        }
         extraAction={
           <button
             type="button"
@@ -197,28 +190,37 @@ export function TimerWidget({
 
       {activeView === 'pomodoro' ? (
         <div className="mt-1.5 rounded-xl border border-white/[0.07] bg-black/20 p-2">
-          <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[9.5px] font-medium text-slate-300">Фаза</span>
-            <div className="grid grid-cols-3 gap-0.5 rounded-md border border-white/[0.06] bg-black/25 p-0.5">
-              {(['focus', 'break', 'longBreak'] as PomodoroPhase[]).map((phase) => {
-                const active = pomodoro.phase === phase
-                return (
-                  <button
-                    key={phase}
-                    type="button"
-                    onClick={() => controller.selectPomodoroPhase(phase)}
-                    className={`rounded px-1.5 py-0.5 text-[8.5px] font-medium transition ${
-                      active
-                        ? phase === 'focus'
-                          ? 'bg-cyan-300/15 text-cyan-100'
-                          : 'bg-emerald-300/15 text-emerald-100'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {PHASE_LABELS[phase]}
-                  </button>
-                )
-              })}
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="text-[9.5px] font-medium text-slate-400"
+              title="Количество завершённых сессий фокуса"
+            >
+              Сессий:{' '}
+              <span className="font-mono text-slate-200">{pomodoro.completedSessions}</span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[9px] text-slate-400">Фаза</span>
+              <div className="grid grid-cols-3 gap-0.5 rounded-md border border-white/[0.06] bg-black/25 p-0.5">
+                {(['focus', 'break', 'longBreak'] as PomodoroPhase[]).map((phase) => {
+                  const active = pomodoro.phase === phase
+                  return (
+                    <button
+                      key={phase}
+                      type="button"
+                      onClick={() => controller.selectPomodoroPhase(phase)}
+                      className={`rounded px-1.5 py-0.5 text-[8.5px] font-medium transition ${
+                        active
+                          ? phase === 'focus'
+                            ? 'bg-cyan-300/15 text-cyan-100'
+                            : 'bg-emerald-300/15 text-emerald-100'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {PHASE_LABELS[phase]}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           </div>
 
