@@ -186,9 +186,10 @@ const patch = `(() => {
       /^(\\d{1,2}:\\d{2}|сегодня|вчера|только что|\\d+\\s*(?:м|мин|ч|д)\\.?)$/i.test(text);
 
     const NOISE_LINE_RE =
-      /^(?:подключение\.{0,3}|connecting\.{0,3}|поиск|все|бизнес|непрочитанные|архив|звонки|чаты|контакты|настройки)$/i;
-    const NOISE_TEXT_RE =
-      /(?:подключение\.\.\.|сов из хогвартса пока нет|есть непрочитанные сообщения\s*:)/i;
+      /^(?:подключение\\.{0,3}|connecting\\.{0,3}|поиск|все|бизнес|непрочитанные|архив|звонки|чаты|контакты|настройки|закреплено|черновик|печатает\\.{0,3}|есть непрочитанные сообщения\\s*:?\\s*\\d*|непрочитанн(?:ое|ых)\\s+сообщени[яей]?)$/i;
+    const NOISE_ROW_RE = /(?:подключение\\.\\.\\.|сов из хогвартса пока нет)/i;
+    const MEDIA_LABEL_RE =
+      /^(?:фото(?:графия)?|видео|стикер|голосовое сообщение|аудиозапись|файл|документ|запись на стене|история|подарок|звонок|опрос|геолокация|контакт|вы)$/i;
     const ROW_SELECTOR =
       'a[href*="/convo/"], a[href*="sel="], [data-testid*="convo" i], [class*="ConvoListItem" i], [class*="DialogItem" i], [role="listitem"]';
 
@@ -206,12 +207,12 @@ const patch = `(() => {
         seenElements.add(row);
 
         const rowText = (row.innerText || '').trim();
-        if (!rowText || NOISE_TEXT_RE.test(rowText)) continue;
+        if (!rowText || NOISE_ROW_RE.test(rowText)) continue;
 
         const badgeEls = row.querySelectorAll(
           '.vkuiCounter__host, [class*="Counter__host"], [class*="unread" i], [class*="Unread" i], [aria-label*="непрочитан" i]'
         );
-        if (badgeEls.length === 0 || badgeEls.length > 2) continue;
+        if (badgeEls.length === 0 || badgeEls.length > 3) continue;
 
         let badgeEl = null;
         let badgeCount = 0;
@@ -230,7 +231,7 @@ const patch = `(() => {
         sumUnread += badgeCount;
 
         const badgeText = (badgeEl.textContent || '').trim();
-        const rawLines = rowText
+        let rawLines = rowText
           .split(/\\r?\\n+/)
           .map((line) => line.replace(/\\s+/g, ' ').trim())
           .filter(
@@ -242,11 +243,38 @@ const patch = `(() => {
               !NOISE_LINE_RE.test(line)
           );
 
+        if (rawLines.length === 1 && rawLines[0].includes(' · ')) {
+          const dotIdx = rawLines[0].indexOf(' · ');
+          const left = rawLines[0].slice(0, dotIdx).trim();
+          const right = rawLines[0].slice(dotIdx + 3).trim();
+          if (left && right) {
+            rawLines = [left, right];
+          }
+        }
+
         if (rawLines.length < 2) continue;
         const title = rawLines[0].slice(0, 120);
-        if (NOISE_LINE_RE.test(title) || NOISE_TEXT_RE.test(title)) continue;
-        const body = rawLines.slice(1).join(' · ').slice(0, 300);
-        if (!body || NOISE_TEXT_RE.test(body)) continue;
+        if (!title || NOISE_LINE_RE.test(title) || NOISE_ROW_RE.test(title)) continue;
+
+        let body = '';
+        if (rawLines.length >= 3) {
+          const maybeAuthor = rawLines[1].replace(/:\\s*$/, '').trim();
+          const restText = rawLines.slice(2).join(' · ').trim();
+          if (
+            maybeAuthor &&
+            maybeAuthor.length <= 45 &&
+            !MEDIA_LABEL_RE.test(maybeAuthor) &&
+            restText
+          ) {
+            body = (maybeAuthor + ': ' + restText).slice(0, 300);
+          } else {
+            body = rawLines.slice(1).join(' · ').slice(0, 300);
+          }
+        } else {
+          body = rawLines[1].slice(0, 300);
+        }
+
+        if (!body || NOISE_LINE_RE.test(body) || NOISE_ROW_RE.test(body)) continue;
         const href = row.getAttribute('href') || row.getAttribute('data-testid') || title;
         items.push({
           key: href + '\\u0000' + title + '\\u0000' + body,

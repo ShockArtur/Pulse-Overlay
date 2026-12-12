@@ -85,68 +85,142 @@ export function parseUnreadFromTitle(title: string): number {
 }
 
 export function applyUnreadCountToState(
-  id: WebServiceId,
-  metaName: string,
   state: {
     unread: number
-    messages: WebMessage[]
-    lastNotificationAt: string | null
-    lastNotificationTime: number
   },
-  unread: number,
-  now = Date.now(),
-  onPushMessage?: (msg: WebMessage) => void
+  unread: number
 ): boolean {
   const clamped = Math.min(99, Math.max(0, Math.round(unread)))
   if (clamped === state.unread) return false
-  const prevUnread = state.unread
   state.unread = clamped
-
-  if (clamped > prevUnread && now - state.lastNotificationTime > 5_000) {
-    const body = clamped === 1 ? 'Новое сообщение' : `Новых сообщений: ${clamped}`
-    const top = state.messages[0]
-    const unreadPrefix = `${id}-unread-`
-    if (top && top.id.startsWith(unreadPrefix)) {
-      const updated: WebMessage = {
-        ...top,
-        title: metaName,
-        body,
-        receivedAt: new Date(now).toISOString()
-      }
-      state.messages = [updated, ...state.messages.slice(1)]
-      state.lastNotificationAt = updated.receivedAt
-      state.lastNotificationTime = now
-      onPushMessage?.(updated)
-    } else {
-      const msg: WebMessage = {
-        id: `${unreadPrefix}${now}-${++notificationCounter}`,
-        title: metaName,
-        body,
-        receivedAt: new Date(now).toISOString()
-      }
-      state.messages = [msg, ...state.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
-      state.lastNotificationAt = msg.receivedAt
-      state.lastNotificationTime = now
-      onPushMessage?.(msg)
-    }
-  }
   return true
 }
 
 function applyUnreadCount(
-  id: WebServiceId,
+  _id: WebServiceId,
   runtime: SessionRuntime,
   unread: number
 ): void {
-  const meta = WEB_SERVICE_META[id]
-  const changed = applyUnreadCountToState(id, meta.name, runtime, unread, Date.now(), (msg) => {
-    pushWebMessage(id, msg)
-  })
-  if (changed) sendUpdate()
+  if (applyUnreadCountToState(runtime, unread)) {
+    sendUpdate()
+  }
 }
 
 function truncate(value: unknown, max: number): string {
   return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
+}
+
+const GENERIC_UNREAD_BODY_RE =
+  /^(?:новое сообщение|новых сообщений:\s*\d+|you have \d+ new messages?|\d+ new messages?)$/i
+const NOISE_MESSAGE_RE =
+  /^(?:непрочитанные|есть непрочитанные сообщения\s*:?\s*\d*)$/i
+const NOISE_FRAGMENT_RE = /(?:подключение\.\.\.|сов из хогвартса пока нет)/i
+
+export function normalizeIncomingWebNotification(
+  serviceName: string,
+  rawTitle: unknown,
+  rawBody: unknown
+): { title: string; body: string } | null {
+  const title = truncate(rawTitle, 240)
+  const body = truncate(rawBody, 1200)
+  if (!title && !body) return null
+  if (NOISE_MESSAGE_RE.test(title) || NOISE_FRAGMENT_RE.test(title) || NOISE_FRAGMENT_RE.test(body)) {
+    return null
+  }
+  const resolvedTitle = title || serviceName
+  const resolvedBody = body || resolvedTitle
+  if (
+    resolvedTitle.toLowerCase() === serviceName.toLowerCase() &&
+    GENERIC_UNREAD_BODY_RE.test(resolvedBody)
+  ) {
+    return null
+  }
+  return { title: resolvedTitle, body: resolvedBody }
+}
+
+export function applyDomSyncToState(
+  id: WebServiceId,
+  serviceName: string,
+  state: {
+    unread: number
+    messages: WebMessage[]
+    lastNotificationAt: string | null
+    lastNotificationKey: string
+    lastNotificationTime: number
+    seenDomKeys: Set<string>
+  },
+  rawPayload: unknown,
+  now = Date.now(),
+  onPushMessage?: (msg: WebMessage) => void
+): boolean {
+  if (!rawPayload || typeof rawPayload !== 'object') return false
+  const payload = rawPayload as { unread?: unknown; items?: unknown }
+  const domUnread =
+    typeof payload.unread === 'number' && Number.isFinite(payload.unread)
+      ? Math.min(99, Math.max(0, Math.round(payload.unread)))
+      : 0
+  const rawItems = Array.isArray(payload.items) ? payload.items.slice(0, 6) : []
+  let changed = false
+
+  for (let i = rawItems.length - 1; i >= 0; i--) {
+    const rawItem = rawItems[i]
+    if (!rawItem || typeof rawItem !== 'object') continue
+    const item = rawItem as Record<string, unknown>
+    const domKey = truncate(item.key, 300)
+    const normalized = normalizeIncomingWebNotification(serviceName, item.title, item.body)
+    if (!domKey || !normalized) continue
+    if (state.seenDomKeys.has(domKey)) continue
+    state.seenDomKeys.add(domKey)
+    if (state.seenDomKeys.size > 200) {
+      const oldest = state.seenDomKeys.values().next().value
+      if (oldest !== undefined) state.seenDomKeys.delete(oldest)
+    }
+
+    const msgKey = `${normalized.title}\u0000${normalized.body}`
+    const duplicateRecent =
+      msgKey === state.lastNotificationKey && now - state.lastNotificationTime < 5_000
+    if (duplicateRecent) continue
+
+    const alreadyRecent = state.messages
+      .slice(0, 8)
+      .some(
+        (existing) =>
+          existing.title === normalized.title && existing.body === normalized.body
+      )
+    if (alreadyRecent) continue
+
+    const recentNotifMatchesBody =
+      now - state.lastNotificationTime < 5_000 &&
+      state.messages[0] &&
+      (normalized.body.endsWith(state.messages[0].body) ||
+        state.messages[0].body.endsWith(normalized.body))
+    if (recentNotifMatchesBody) continue
+
+    const message: WebMessage = {
+      id: `${id}-dom-${now}-${++notificationCounter}`,
+      title: normalized.title,
+      body: normalized.body,
+      receivedAt: new Date(now).toISOString()
+    }
+    state.lastNotificationKey = msgKey
+    state.lastNotificationTime = now
+    state.lastNotificationAt = message.receivedAt
+    state.messages = [message, ...state.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
+    onPushMessage?.(message)
+    changed = true
+  }
+
+  if (domUnread !== state.unread) {
+    if (changed) {
+      state.unread = domUnread
+    } else if (domUnread > 0 || now - state.lastNotificationTime > 4_000) {
+      if (applyUnreadCountToState(state, domUnread)) {
+        changed = true
+      }
+    }
+  }
+
+  return changed
 }
 
 function configureSession(id: WebServiceId): Electron.Session {
@@ -454,19 +528,18 @@ export function registerWebSessionNotifications(): void {
     if (!rawPayload || typeof rawPayload !== 'object') return
 
     const payload = rawPayload as Record<string, unknown>
-    const title = truncate(payload.title, 240)
-    const body = truncate(payload.body, 1200)
-    if (!title && !body) return
+    const meta = WEB_SERVICE_META[id]
+    const normalized = normalizeIncomingWebNotification(meta.name, payload.title, payload.body)
+    if (!normalized) return
 
     const now = Date.now()
-    const key = `${title}\u0000${body}`
+    const key = `${normalized.title}\u0000${normalized.body}`
     if (key === runtime.lastNotificationKey && now - runtime.lastNotificationTime < 2500) return
 
-    const meta = WEB_SERVICE_META[id]
     const message: WebMessage = {
       id: `${id}-${now}-${++notificationCounter}`,
-      title: title || meta.name,
-      body: body || title,
+      title: normalized.title,
+      body: normalized.body,
       receivedAt: new Date(now).toISOString()
     }
 
@@ -494,68 +567,10 @@ export function registerWebSessionNotifications(): void {
     const entry = getRuntimeBySender(event.sender)
     if (!entry) return
     const [id, runtime] = entry
-    if (!rawPayload || typeof rawPayload !== 'object') return
-
-    const payload = rawPayload as { unread?: unknown; items?: unknown }
-    const domUnread =
-      typeof payload.unread === 'number' && Number.isFinite(payload.unread)
-        ? Math.min(99, Math.max(0, Math.round(payload.unread)))
-        : 0
-    const rawItems = Array.isArray(payload.items) ? payload.items : []
     const meta = WEB_SERVICE_META[id]
-    let changed = false
-
-    for (const rawItem of rawItems) {
-      if (!rawItem || typeof rawItem !== 'object') continue
-      const item = rawItem as Record<string, unknown>
-      const domKey = truncate(item.key, 300)
-      const title = truncate(item.title, 240)
-      const body = truncate(item.body, 1200)
-      if (!domKey || (!title && !body)) continue
-      if (runtime.seenDomKeys.has(domKey)) continue
-      runtime.seenDomKeys.add(domKey)
-      if (runtime.seenDomKeys.size > 200) {
-        const oldest = runtime.seenDomKeys.values().next().value
-        if (oldest !== undefined) runtime.seenDomKeys.delete(oldest)
-      }
-
-      const now = Date.now()
-      const msgKey = `${title}\u0000${body}`
-      const duplicateRecent =
-        msgKey === runtime.lastNotificationKey && now - runtime.lastNotificationTime < 5_000
-      if (duplicateRecent) continue
-
-      const alreadyRecent = runtime.messages
-        .slice(0, 6)
-        .some(
-          (existing) =>
-            existing.title === (title || meta.name) && existing.body === (body || title)
-        )
-      if (alreadyRecent) continue
-
-      const message: WebMessage = {
-        id: `${id}-dom-${now}-${++notificationCounter}`,
-        title: title || meta.name,
-        body: body || title,
-        receivedAt: new Date(now).toISOString()
-      }
-      runtime.lastNotificationKey = msgKey
-      runtime.lastNotificationTime = now
-      runtime.lastNotificationAt = message.receivedAt
-      runtime.messages = [message, ...runtime.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
-      pushWebMessage(id, message)
-      changed = true
-    }
-
-    if (domUnread !== runtime.unread) {
-      if (changed) {
-        runtime.unread = domUnread
-      } else if (domUnread > 0 || Date.now() - runtime.lastNotificationTime > 4_000) {
-        applyUnreadCount(id, runtime, domUnread)
-        return
-      }
-    }
-
+    const changed = applyDomSyncToState(id, meta.name, runtime, rawPayload, Date.now(), (msg) => {
+      pushWebMessage(id, msg)
+    })
     if (changed) {
       sendUpdate()
     }

@@ -14,7 +14,12 @@ vi.mock('electron', () => ({
 }));
 
 import type { WebMessage } from '../../shared/types';
-import { applyUnreadCountToState, parseUnreadFromTitle } from '../webSessions';
+import {
+  applyDomSyncToState,
+  applyUnreadCountToState,
+  normalizeIncomingWebNotification,
+  parseUnreadFromTitle,
+} from '../webSessions';
 
 describe('parseUnreadFromTitle', () => {
   it('parses unread count from parentheses and brackets', () => {
@@ -39,47 +44,89 @@ describe('parseUnreadFromTitle', () => {
 });
 
 describe('applyUnreadCountToState', () => {
-  it('updates existing unread placeholder in-place instead of duplicating', () => {
+  it('updates unread badge count without injecting placeholder messages', () => {
+    const state = { unread: 0 };
+
+    expect(applyUnreadCountToState(state, 18)).toBe(true);
+    expect(state.unread).toBe(18);
+    expect(applyUnreadCountToState(state, 18)).toBe(false);
+    expect(applyUnreadCountToState(state, 0)).toBe(true);
+    expect(state.unread).toBe(0);
+  });
+});
+
+describe('normalizeIncomingWebNotification', () => {
+  it('rejects generic unread placeholders and VK service noise', () => {
+    expect(normalizeIncomingWebNotification('Telegram', 'Telegram', 'Новых сообщений: 18')).toBeNull();
+    expect(normalizeIncomingWebNotification('ВКонтакте', 'ВКонтакте', 'Новое сообщение')).toBeNull();
+    expect(normalizeIncomingWebNotification('ВКонтакте', 'Есть непрочитанные сообщения: 1', 'Виктория')).toBeNull();
+    expect(normalizeIncomingWebNotification('ВКонтакте', 'Непрочитанные', 'подключение... · Поиск')).toBeNull();
+  });
+
+  it('preserves personal and group messages', () => {
+    expect(normalizeIncomingWebNotification('ВКонтакте', 'Виктория Мухтарова', 'Привет!')).toEqual({
+      title: 'Виктория Мухтарова',
+      body: 'Привет!',
+    });
+    expect(normalizeIncomingWebNotification('ВКонтакте', 'Рабочий чат', 'Иван: Созвон в 16:00')).toEqual({
+      title: 'Рабочий чат',
+      body: 'Иван: Созвон в 16:00',
+    });
+  });
+});
+
+describe('applyDomSyncToState', () => {
+  it('preserves newest-first order and ignores duplicates and noise', () => {
     const state: {
       unread: number;
       messages: WebMessage[];
       lastNotificationAt: string | null;
+      lastNotificationKey: string;
       lastNotificationTime: number;
+      seenDomKeys: Set<string>;
     } = {
       unread: 0,
       messages: [],
       lastNotificationAt: null,
+      lastNotificationKey: '',
       lastNotificationTime: 0,
+      seenDomKeys: new Set(),
     };
 
-    expect(applyUnreadCountToState('telegram', 'Telegram', state, 17, 10_000)).toBe(true);
-    expect(state.messages).toHaveLength(1);
-    expect(state.messages[0].body).toBe('Новых сообщений: 17');
+    const changed = applyDomSyncToState(
+      'vk',
+      'ВКонтакте',
+      state,
+      {
+        unread: 2,
+        items: [
+          { key: '1', title: 'Виктория Мухтарова', body: 'Первая строка сверху' },
+          { key: '2', title: 'Рабочий чат', body: 'Иван: Вторая строка' },
+          { key: 'noise', title: 'Есть непрочитанные сообщения: 1', body: 'Шум' },
+        ],
+      },
+      10_000
+    );
 
-    // Bounce 17 -> 16 -> 19 after >5s updates the top placeholder instead of adding a new card.
-    expect(applyUnreadCountToState('telegram', 'Telegram', state, 16, 12_000)).toBe(true);
-    expect(applyUnreadCountToState('telegram', 'Telegram', state, 19, 20_000)).toBe(true);
-    expect(state.messages).toHaveLength(1);
-    expect(state.messages[0].body).toBe('Новых сообщений: 19');
-  });
-
-  it('does not add unread placeholder right after a real notification', () => {
-    const state = {
-      unread: 1,
-      messages: [
-        {
-          id: 'telegram-1000-1',
-          title: 'Анна',
-          body: 'Привет!',
-          receivedAt: '2026-12-12T08:00:00.000Z',
-        },
-      ],
-      lastNotificationAt: '2026-12-12T08:00:00.000Z',
-      lastNotificationTime: 10_000,
-    };
-
-    expect(applyUnreadCountToState('telegram', 'Telegram', state, 2, 12_000)).toBe(true);
+    expect(changed).toBe(true);
     expect(state.unread).toBe(2);
-    expect(state.messages).toHaveLength(1);
+    expect(state.messages.map((m) => m.title)).toEqual(['Виктория Мухтарова', 'Рабочий чат']);
+
+    // Repeated sync with same keys produces no changes.
+    expect(
+      applyDomSyncToState(
+        'vk',
+        'ВКонтакте',
+        state,
+        {
+          unread: 2,
+          items: [
+            { key: '1', title: 'Виктория Мухтарова', body: 'Первая строка сверху' },
+            { key: '2', title: 'Рабочий чат', body: 'Иван: Вторая строка' },
+          ],
+        },
+        15_000
+      )
+    ).toBe(false);
   });
 });

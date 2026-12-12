@@ -41,24 +41,44 @@ function validIso(value: unknown): string | null {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null
 }
 
-function sanitizeWeb(raw: unknown): WebMessage[] {
-  if (!Array.isArray(raw)) return []
+function isStaleNoiseWebMessage(id: string, title: string, body: string): boolean {
+  if (id.includes('-unread-') && /^(?:Новое сообщение|Новых сообщений:\s*\d+)$/.test(body)) {
+    return true
+  }
+  if (/^(?:Непрочитанные|Есть непрочитанные сообщения\s*:?\s*\d*)$/i.test(title)) {
+    return true
+  }
+  if (/(?:подключение\.\.\.|сов из хогвартса пока нет)/i.test(body)) {
+    return true
+  }
+  return false
+}
+
+function sanitizeWeb(raw: unknown): { items: WebMessage[]; pruned: boolean } {
+  if (!Array.isArray(raw)) return { items: [], pruned: false }
   const result: WebMessage[] = []
+  let pruned = false
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue
     const entry = item as Record<string, unknown>
     const id = str(entry.id, 120)
     const receivedAt = validIso(entry.receivedAt)
     if (!id || !receivedAt) continue
+    const title = str(entry.title, 240)
+    const body = str(entry.body, 1200)
+    if (isStaleNoiseWebMessage(id, title, body)) {
+      pruned = true
+      continue
+    }
     result.push({
       id,
-      title: str(entry.title, 240),
-      body: str(entry.body, 1200),
+      title,
+      body,
       receivedAt
     })
     if (result.length >= HISTORY_LIMIT_PER_SERVICE) break
   }
-  return result
+  return { items: result, pruned }
 }
 
 function sanitizeSystem(raw: unknown, messenger: WebServiceId): StoredSystemItem[] {
@@ -95,9 +115,15 @@ function load(): HistoryData {
     const web = parsed.web && typeof parsed.web === 'object' ? (parsed.web as Record<string, unknown>) : {}
     const system =
       parsed.system && typeof parsed.system === 'object' ? (parsed.system as Record<string, unknown>) : {}
+    let migrated = false
     for (const id of WEB_SERVICES) {
-      next.web[id] = sanitizeWeb(web[id])
+      const cleaned = sanitizeWeb(web[id])
+      next.web[id] = cleaned.items
+      if (cleaned.pruned) migrated = true
       next.system[id] = sanitizeSystem(system[id], id)
+    }
+    if (migrated) {
+      dirty = true
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
@@ -105,6 +131,7 @@ function load(): HistoryData {
     }
   }
   data = next
+  if (dirty) scheduleWrite()
   return next
 }
 
