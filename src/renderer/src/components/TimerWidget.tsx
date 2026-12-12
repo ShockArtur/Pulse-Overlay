@@ -48,6 +48,7 @@ export function TimerWidget({
   const [activeView, setActiveView] = useState<TimerViewTab>(() => loadInitialView())
   const [focusInput, setFocusInput] = useState(String(pomodoro.customFocusMin))
   const [breakInput, setBreakInput] = useState(String(pomodoro.customBreakMin))
+  const [timerHourInput, setTimerHourInput] = useState(String(timer.hours))
   const [timerMinInput, setTimerMinInput] = useState(String(timer.minutes))
   const [timerSecInput, setTimerSecInput] = useState(String(timer.seconds))
 
@@ -65,9 +66,10 @@ export function TimerWidget({
   }, [pomodoro.customBreakMin, pomodoro.customFocusMin])
 
   useEffect(() => {
+    setTimerHourInput(String(timer.hours))
     setTimerMinInput(String(timer.minutes))
     setTimerSecInput(String(timer.seconds))
-  }, [timer.minutes, timer.seconds])
+  }, [timer.hours, timer.minutes, timer.seconds])
 
   useEffect(() => {
     if (controller.finishSeq > 0 && controller.lastFinishedKind) {
@@ -101,10 +103,12 @@ export function TimerWidget({
     )
   }
 
-  const commitSimpleTimer = (rawMinutes: string, rawSeconds: string): void => {
+  const commitSimpleTimer = (rawHours: string, rawMinutes: string, rawSeconds: string): void => {
+    const h = Number.parseInt(rawHours, 10)
     const m = Number.parseInt(rawMinutes, 10)
     const s = Number.parseInt(rawSeconds, 10)
     controller.setSimpleTimerDuration(
+      Number.isFinite(h) ? h : timer.hours,
       Number.isFinite(m) ? m : timer.minutes,
       Number.isFinite(s) ? s : timer.seconds
     )
@@ -305,6 +309,7 @@ export function TimerWidget({
                 <span className="text-slate-400">Фокус</span>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={180}
                   value={focusInput}
@@ -312,7 +317,7 @@ export function TimerWidget({
                     setFocusInput(event.target.value)
                     commitCustomIntervals(event.target.value, breakInput)
                   }}
-                  className="w-10 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
+                  className="no-spinner w-9 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
                 />
                 <span className="text-slate-500">м</span>
               </label>
@@ -320,6 +325,7 @@ export function TimerWidget({
                 <span className="text-slate-400">Пауза</span>
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={60}
                   value={breakInput}
@@ -327,7 +333,7 @@ export function TimerWidget({
                     setBreakInput(event.target.value)
                     commitCustomIntervals(focusInput, event.target.value)
                   }}
-                  className="w-10 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
+                  className="no-spinner w-9 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
                 />
                 <span className="text-slate-500">м</span>
               </label>
@@ -340,7 +346,7 @@ export function TimerWidget({
             <span className="text-[9.5px] font-medium text-slate-300">Время</span>
             <div className="flex items-center gap-0.5">
               {SIMPLE_TIMER_PRESETS.map((minutes) => {
-                const selected = timer.minutes === minutes && timer.seconds === 0
+                const selected = timer.hours === 0 && timer.minutes === minutes && timer.seconds === 0
                 return (
                   <button
                     key={minutes}
@@ -359,38 +365,56 @@ export function TimerWidget({
             </div>
           </div>
 
-          <div className="mt-1.5 flex items-center justify-between gap-2">
-            <div className="font-mono text-[21px] font-semibold leading-none tabular-nums text-cyan-200">
+          <div className="mt-1.5 flex items-center justify-between gap-1.5">
+            <div className="font-mono text-[19px] font-semibold leading-none tabular-nums text-cyan-200">
               {formatCountdown(timer.remainingMs)}
             </div>
             <div className="flex items-center gap-1">
               <label className="flex items-center gap-0.5">
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
-                  max={300}
+                  max={48}
+                  value={timerHourInput}
+                  onChange={(event) => {
+                    setTimerHourInput(event.target.value)
+                    commitSimpleTimer(event.target.value, timerMinInput, timerSecInput)
+                  }}
+                  aria-label="Часы таймера"
+                  className="no-spinner w-7 rounded border border-white/10 bg-black/30 px-0.5 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
+                />
+                <span className="text-[8.5px] text-slate-500">ч</span>
+              </label>
+              <label className="flex items-center gap-0.5">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={60}
                   value={timerMinInput}
                   onChange={(event) => {
                     setTimerMinInput(event.target.value)
-                    commitSimpleTimer(event.target.value, timerSecInput)
+                    commitSimpleTimer(timerHourInput, event.target.value, timerSecInput)
                   }}
                   aria-label="Минуты таймера"
-                  className="w-9 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
+                  className="no-spinner w-7 rounded border border-white/10 bg-black/30 px-0.5 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
                 />
                 <span className="text-[8.5px] text-slate-500">м</span>
               </label>
               <label className="mr-0.5 flex items-center gap-0.5">
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={0}
-                  max={59}
+                  max={60}
                   value={timerSecInput}
                   onChange={(event) => {
                     setTimerSecInput(event.target.value)
-                    commitSimpleTimer(timerMinInput, event.target.value)
+                    commitSimpleTimer(timerHourInput, timerMinInput, event.target.value)
                   }}
                   aria-label="Секунды таймера"
-                  className="w-10 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
+                  className="no-spinner w-7 rounded border border-white/10 bg-black/30 px-0.5 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
                 />
                 <span className="text-[8.5px] text-slate-500">с</span>
               </label>

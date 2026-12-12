@@ -413,6 +413,12 @@ select option {
   color: #f1f5f9;
 }
 
+input[type='number'].no-spinner::-webkit-outer-spin-button,
+input[type='number'].no-spinner::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 @keyframes rise-in {
   from {
     opacity: 0;
