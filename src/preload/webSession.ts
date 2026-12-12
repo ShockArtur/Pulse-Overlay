@@ -185,10 +185,15 @@ const patch = `(() => {
     const isTimeLike = (text) =>
       /^(\\d{1,2}:\\d{2}|сегодня|вчера|только что|\\d+\\s*(?:м|мин|ч|д)\\.?)$/i.test(text);
 
+    const NOISE_LINE_RE =
+      /^(?:подключение\.{0,3}|connecting\.{0,3}|поиск|все|бизнес|непрочитанные|архив|звонки|чаты|контакты|настройки)$/i;
+    const NOISE_TEXT_RE =
+      /(?:подключение\.\.\.|сов из хогвартса пока нет|есть непрочитанные сообщения\s*:)/i;
+    const ROW_SELECTOR =
+      'a[href*="/convo/"], a[href*="sel="], [data-testid*="convo" i], [class*="ConvoListItem" i], [class*="DialogItem" i], [role="listitem"]';
+
     const extractVkRows = () => {
-      const candidates = document.querySelectorAll(
-        'a[href*="/convo/"], a[href*="sel="], [data-testid*="convo" i], [class*="ConvoListItem" i], [class*="DialogItem" i], [role="listitem"]'
-      );
+      const candidates = document.querySelectorAll(ROW_SELECTOR);
       const items = [];
       const seenElements = new Set();
       let sumUnread = 0;
@@ -196,33 +201,55 @@ const patch = `(() => {
       for (const row of candidates) {
         if (!(row instanceof HTMLElement)) continue;
         if (row.closest('nav, header, [role="tablist"], [role="tab"]')) continue;
+        if (row.querySelector(ROW_SELECTOR)) continue;
         if (seenElements.has(row)) continue;
         seenElements.add(row);
 
-        const badgeEl = row.querySelector(
+        const rowText = (row.innerText || '').trim();
+        if (!rowText || NOISE_TEXT_RE.test(rowText)) continue;
+
+        const badgeEls = row.querySelectorAll(
           '.vkuiCounter__host, [class*="Counter__host"], [class*="unread" i], [class*="Unread" i], [aria-label*="непрочитан" i]'
         );
-        if (!badgeEl) continue;
+        if (badgeEls.length === 0 || badgeEls.length > 2) continue;
 
-        const badgeCount =
-          parseCounterText(badgeEl.textContent) ||
-          parseCounterText(badgeEl.getAttribute('aria-label'));
-        if (badgeCount <= 0) continue;
+        let badgeEl = null;
+        let badgeCount = 0;
+        for (const candidateBadge of badgeEls) {
+          const val =
+            parseCounterText(candidateBadge.textContent) ||
+            parseCounterText(candidateBadge.getAttribute('aria-label'));
+          if (val > 0) {
+            badgeEl = candidateBadge;
+            badgeCount = val;
+            break;
+          }
+        }
+        if (!badgeEl || badgeCount <= 0) continue;
 
         sumUnread += badgeCount;
 
         const badgeText = (badgeEl.textContent || '').trim();
-        const rawLines = (row.innerText || '')
+        const rawLines = rowText
           .split(/\\r?\\n+/)
           .map((line) => line.replace(/\\s+/g, ' ').trim())
-          .filter((line) => line.length > 0 && line !== badgeText && !/^\\d+\\+?$/.test(line) && !isTimeLike(line));
+          .filter(
+            (line) =>
+              line.length > 0 &&
+              line !== badgeText &&
+              !/^\\d+\\+?$/.test(line) &&
+              !isTimeLike(line) &&
+              !NOISE_LINE_RE.test(line)
+          );
 
-        if (rawLines.length === 0) continue;
+        if (rawLines.length < 2) continue;
         const title = rawLines[0].slice(0, 120);
-        const body = (rawLines.slice(1).join(' · ') || 'Непрочитанное сообщение').slice(0, 300);
+        if (NOISE_LINE_RE.test(title) || NOISE_TEXT_RE.test(title)) continue;
+        const body = rawLines.slice(1).join(' · ').slice(0, 300);
+        if (!body || NOISE_TEXT_RE.test(body)) continue;
         const href = row.getAttribute('href') || row.getAttribute('data-testid') || title;
         items.push({
-          key: href + '\\u0000' + title + '\\u0000' + body + '\\u0000' + badgeCount,
+          key: href + '\\u0000' + title + '\\u0000' + body,
           title,
           body
         });

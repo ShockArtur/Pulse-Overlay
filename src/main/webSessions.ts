@@ -84,30 +84,65 @@ export function parseUnreadFromTitle(title: string): number {
   return 0
 }
 
+export function applyUnreadCountToState(
+  id: WebServiceId,
+  metaName: string,
+  state: {
+    unread: number
+    messages: WebMessage[]
+    lastNotificationAt: string | null
+    lastNotificationTime: number
+  },
+  unread: number,
+  now = Date.now(),
+  onPushMessage?: (msg: WebMessage) => void
+): boolean {
+  const clamped = Math.min(99, Math.max(0, Math.round(unread)))
+  if (clamped === state.unread) return false
+  const prevUnread = state.unread
+  state.unread = clamped
+
+  if (clamped > prevUnread && now - state.lastNotificationTime > 5_000) {
+    const body = clamped === 1 ? 'Новое сообщение' : `Новых сообщений: ${clamped}`
+    const top = state.messages[0]
+    const unreadPrefix = `${id}-unread-`
+    if (top && top.id.startsWith(unreadPrefix)) {
+      const updated: WebMessage = {
+        ...top,
+        title: metaName,
+        body,
+        receivedAt: new Date(now).toISOString()
+      }
+      state.messages = [updated, ...state.messages.slice(1)]
+      state.lastNotificationAt = updated.receivedAt
+      state.lastNotificationTime = now
+      onPushMessage?.(updated)
+    } else {
+      const msg: WebMessage = {
+        id: `${unreadPrefix}${now}-${++notificationCounter}`,
+        title: metaName,
+        body,
+        receivedAt: new Date(now).toISOString()
+      }
+      state.messages = [msg, ...state.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
+      state.lastNotificationAt = msg.receivedAt
+      state.lastNotificationTime = now
+      onPushMessage?.(msg)
+    }
+  }
+  return true
+}
+
 function applyUnreadCount(
   id: WebServiceId,
   runtime: SessionRuntime,
   unread: number
 ): void {
-  const clamped = Math.min(99, Math.max(0, Math.round(unread)))
-  if (clamped === runtime.unread) return
-  const prevUnread = runtime.unread
-  runtime.unread = clamped
-  const now = Date.now()
-  if (clamped > prevUnread && now - runtime.lastNotificationTime > 2_000) {
-    const meta = WEB_SERVICE_META[id]
-    const msg: WebMessage = {
-      id: `${id}-unread-${now}-${++notificationCounter}`,
-      title: meta.name,
-      body: clamped === 1 ? 'Новое сообщение' : `Новых сообщений: ${clamped}`,
-      receivedAt: new Date(now).toISOString()
-    }
-    runtime.messages = [msg, ...runtime.messages].slice(0, HISTORY_LIMIT_PER_SERVICE)
-    runtime.lastNotificationAt = msg.receivedAt
-    runtime.lastNotificationTime = now
+  const meta = WEB_SERVICE_META[id]
+  const changed = applyUnreadCountToState(id, meta.name, runtime, unread, Date.now(), (msg) => {
     pushWebMessage(id, msg)
-  }
-  sendUpdate()
+  })
+  if (changed) sendUpdate()
 }
 
 function truncate(value: unknown, max: number): string {
@@ -490,10 +525,13 @@ export function registerWebSessionNotifications(): void {
         msgKey === runtime.lastNotificationKey && now - runtime.lastNotificationTime < 5_000
       if (duplicateRecent) continue
 
-      const alreadyTop =
-        runtime.messages[0]?.title === (title || meta.name) &&
-        runtime.messages[0]?.body === (body || title)
-      if (alreadyTop) continue
+      const alreadyRecent = runtime.messages
+        .slice(0, 6)
+        .some(
+          (existing) =>
+            existing.title === (title || meta.name) && existing.body === (body || title)
+        )
+      if (alreadyRecent) continue
 
       const message: WebMessage = {
         id: `${id}-dom-${now}-${++notificationCounter}`,
