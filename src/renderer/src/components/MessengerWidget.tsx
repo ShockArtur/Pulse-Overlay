@@ -3,16 +3,14 @@ import type { CSSProperties, JSX } from 'react'
 import {
   AlertTriangle,
   AtSign,
-  ChevronDown,
-  ChevronUp,
   ExternalLink,
+  Filter,
   LayoutGrid,
   LayoutList,
   MessageCircle,
   MessageSquare,
   MessagesSquare,
-  Send,
-  SlidersHorizontal
+  Send
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { MESSENGER_META } from '../services/notificationService'
@@ -63,7 +61,7 @@ interface MessengerWidgetProps {
   onHide?: () => void
 }
 
-const TAB_COLLAPSE_KEY = 'pulse:messenger-tabs-collapsed'
+const MESSAGE_SLOT_HEIGHT_PX = 54
 const META_BY_ID = Object.fromEntries(MESSENGER_META.map((item) => [item.id, item])) as Record<
   MessengerId,
   (typeof MESSENGER_META)[number]
@@ -98,13 +96,6 @@ export function MessengerWidget({
       flashTimersRef.current.clear()
     }
   }, [])
-  const [tabsCollapsed, setTabsCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(TAB_COLLAPSE_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
   const visibleFeeds = snapshot.feeds.filter(
     (feed) => !hiddenMessengers.includes(feed.meta.id as WebServiceId)
   )
@@ -115,14 +106,6 @@ export function MessengerWidget({
       setActive(visibleFeeds[0].meta.id)
     }
   }, [active, visibleFeeds])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(TAB_COLLAPSE_KEY, tabsCollapsed ? '1' : '0')
-    } catch {
-      // Ignore storage policy errors.
-    }
-  }, [tabsCollapsed])
 
   useEffect(() => {
     if (snapshot.connecting) return
@@ -221,7 +204,7 @@ export function MessengerWidget({
       aria-label="Фильтр мессенджеров"
       aria-expanded={filterOpen}
     >
-      <SlidersHorizontal size={12} />
+      <Filter size={12} />
       {hiddenMessengers.length > 0 ? (
         <span className="absolute right-1 top-1 size-1 rounded-full bg-cyan-300" />
       ) : null}
@@ -278,9 +261,10 @@ export function MessengerWidget({
   const isWeb = snapshot.activeSource === 'web'
   const isSystem = snapshot.activeSource === 'system'
   const openedWebCount = snapshot.feeds.filter((feed) => feed.opened).length
-  const headerOffset = isFeed || tabsCollapsed ? 105 : 158
+  const headerOffset = isFeed ? 105 : 158
   const tabMessageLimit = useDetachedCapacity(detached, headerOffset, 52, limit, 20)
   const feedMessageLimit = useDetachedCapacity(detached, headerOffset, 52, limit, 30)
+  const reservedListHeightPx = (isFeed ? feedMessageLimit : tabMessageLimit) * MESSAGE_SLOT_HEIGHT_PX
   const tabMessages = activeFeed.messages.slice(0, tabMessageLimit)
   const unifiedMessages = visibleFeeds
     .flatMap((feed) => feed.messages)
@@ -326,9 +310,6 @@ export function MessengerWidget({
         title="Мессенджеры"
         meta={
           <div className="flex min-w-0 items-center gap-1.5">
-            {tabsCollapsed ? (
-              <span className="truncate text-[9px] text-slate-500">{activeFeed.meta.name}</span>
-            ) : null}
             <span
               className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[9px] font-medium ${
                 isFallback || snapshot.warning
@@ -360,18 +341,6 @@ export function MessengerWidget({
                 {isFeed ? <LayoutGrid size={12} /> : <LayoutList size={12} />}
               </button>
             ) : null}
-            {!isFeed ? (
-              <button
-                type="button"
-                onClick={() => setTabsCollapsed((value) => !value)}
-                className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-200"
-                title={tabsCollapsed ? 'Показать вкладки' : 'Скрыть вкладки'}
-                aria-label={tabsCollapsed ? 'Показать вкладки' : 'Скрыть вкладки'}
-                aria-expanded={!tabsCollapsed}
-              >
-                {tabsCollapsed ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
-              </button>
-            ) : null}
           </>
         }
         onRefresh={retry}
@@ -386,7 +355,7 @@ export function MessengerWidget({
 
       {renderFilterBar()}
 
-      {!isFeed && !tabsCollapsed ? (
+      {!isFeed ? (
         <div
           role="tablist"
           aria-label="Мессенджеры"
@@ -430,7 +399,10 @@ export function MessengerWidget({
         </div>
       ) : null}
 
-      <div className={isFeed || tabsCollapsed ? 'mt-2' : 'mt-0.5'}>
+      <div
+        className={isFeed ? 'mt-2' : 'mt-0.5'}
+        style={{ minHeight: `${reservedListHeightPx}px` }}
+      >
         {showSkeleton ? (
           <div className="min-h-[112px]">
             <SkeletonRow />
