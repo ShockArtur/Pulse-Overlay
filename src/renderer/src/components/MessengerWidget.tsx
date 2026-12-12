@@ -430,13 +430,13 @@ export function MessengerWidget({
         </div>
       ) : null}
 
-      <div className={`${isFeed || tabsCollapsed ? 'mt-2' : 'mt-0.5'} min-h-[148px]`}>
+      <div className={isFeed || tabsCollapsed ? 'mt-2' : 'mt-0.5'}>
         {showSkeleton ? (
-          <>
+          <div className="min-h-[112px]">
             <SkeletonRow />
             <SkeletonRow />
             <SkeletonRow />
-          </>
+          </div>
         ) : noWebSessions ? (
           <div className="flex min-h-[148px] flex-col items-center justify-center px-4 text-center">
             <p className="text-[11.5px] font-medium text-slate-200">Web-сессии не подключены</p>
