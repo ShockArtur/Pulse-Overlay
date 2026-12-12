@@ -206,24 +206,28 @@ function playCompletionChime(isFocusOrTimer: boolean): void {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioCtx) return
     const ctx = new AudioCtx()
-    const notes = isFocusOrTimer ? [523.25, 659.25, 783.99] : [659.25, 523.25]
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator()
-      const gain = ctx.createGain()
-      osc.type = 'sine'
-      osc.frequency.value = freq
-      const start = ctx.currentTime + idx * 0.14
-      gain.gain.setValueAtTime(0.0001, start)
-      gain.gain.exponentialRampToValueAtTime(0.08, start + 0.02)
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.35)
-      osc.connect(gain)
-      gain.connect(ctx.destination)
-      osc.start(start)
-      osc.stop(start + 0.38)
+    // Three gentle chimes synced with the 3x 550ms blink (~1.65s total).
+    const pulseOffsets = [0, 0.55, 1.1]
+    const pair = isFocusOrTimer ? [587.33, 880] : [659.25, 523.25]
+    pulseOffsets.forEach((pulseStart) => {
+      pair.forEach((freq, idx) => {
+        const osc = ctx.createOscillator()
+        const gain = ctx.createGain()
+        osc.type = 'sine'
+        osc.frequency.value = freq
+        const start = ctx.currentTime + pulseStart + idx * 0.14
+        gain.gain.setValueAtTime(0.0001, start)
+        gain.gain.exponentialRampToValueAtTime(0.08, start + 0.02)
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.36)
+        osc.connect(gain)
+        gain.connect(ctx.destination)
+        osc.start(start)
+        osc.stop(start + 0.38)
+      })
     })
     window.setTimeout(() => {
       void ctx.close().catch(() => undefined)
-    }, 1200)
+    }, 2000)
   } catch {
     // Ignore audio policy restrictions.
   }
@@ -374,7 +378,7 @@ export function usePomodoro(): PomodoroController {
 
   useEffect(() => {
     if (!justFinished) return
-    const timer = window.setTimeout(() => setJustFinished(false), 6000)
+    const timer = window.setTimeout(() => setJustFinished(false), 1750)
     return () => window.clearTimeout(timer)
   }, [justFinished])
 

@@ -107,7 +107,7 @@ export function Header({
             showTimerChip ? 'px-1.5' : 'w-7'
           } ${
             pomodoro.justFinished
-              ? 'animate-pulse bg-emerald-400/20 text-emerald-200'
+              ? 'animate-alert-blink border border-rose-300/45 bg-rose-400/20 text-rose-100'
               : pomodoro.anyRunning
                 ? pomoActive && !pomodoro.timer.running && pomodoro.pomodoro.phase !== 'focus'
                   ? 'bg-emerald-300/10 text-emerald-200'
