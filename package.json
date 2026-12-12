@@ -1,6 +1,6 @@
 {
   "name": "my-overlay-widget",
-  "version": "0.2.27",
+  "version": "0.2.28",
   "private": true,
   "description": "Pulse Overlay — компактный always-on-top виджет с мессенджерами, новостями и гороскопом",
   "author": "MyOverlayWidget",
