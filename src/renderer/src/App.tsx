@@ -813,9 +813,19 @@ export default function App(): JSX.Element {
               data-section={section}
               draggable
               aria-grabbed={draggedSection === section}
+              onMouseDownCapture={(event) => {
+                const target = event.target as HTMLElement
+                const blockDrag = Boolean(
+                  target.closest('button, a, input, textarea, select, .no-section-drag')
+                )
+                event.currentTarget.draggable = !blockDrag
+              }}
+              onMouseUpCapture={(event) => {
+                event.currentTarget.draggable = true
+              }}
               onDragStart={(event) => {
                 const target = event.target as HTMLElement
-                if (target.closest('button, a, input, textarea, select')) {
+                if (target.closest('button, a, input, textarea, select, .no-section-drag')) {
                   event.preventDefault()
                   return
                 }

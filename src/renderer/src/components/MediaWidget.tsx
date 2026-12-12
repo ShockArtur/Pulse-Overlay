@@ -142,7 +142,7 @@ export function MediaWidget({
 
         <span className="h-3.5 w-px shrink-0 bg-white/10" aria-hidden="true" />
 
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <div className="no-section-drag flex min-w-0 flex-1 items-center gap-1.5">
           <button
             type="button"
             disabled={!state.supported}
@@ -164,6 +164,8 @@ export function MediaWidget({
             value={effectiveVolume}
             draggable={false}
             onDragStart={(event) => event.preventDefault()}
+            onMouseDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
             onChange={(event) => changeVolume(Number(event.target.value))}
             onMouseUp={(event) => commitVolume(Number(event.currentTarget.value))}
             onTouchEnd={(event) => commitVolume(Number(event.currentTarget.value))}
