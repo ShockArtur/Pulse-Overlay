@@ -12,6 +12,7 @@ import {
   Newspaper,
   RefreshCw,
   Sparkles,
+  Timer,
   TriangleAlert,
   X
 } from 'lucide-react'
@@ -50,8 +51,8 @@ import { MediaWidget } from './components/MediaWidget'
 import { MessengerWidget } from './components/MessengerWidget'
 import { NewsWidget } from './components/NewsWidget'
 import { OnboardingModal } from './components/OnboardingModal'
-import { PomodoroModal } from './components/PomodoroModal'
 import { ResizeHandles } from './components/ResizeHandles'
+import { TimerWidget } from './components/TimerWidget'
 import { WeatherWidget } from './components/WeatherWidget'
 import { SettingsModal } from './components/SettingsModal'
 import { TrafficWidget } from './components/TrafficWidget'
@@ -64,6 +65,7 @@ const hasBridge = typeof window !== 'undefined' && typeof window.widgetApi !== '
 const SECTION_ICONS: Record<WidgetSection, LucideIcon> = {
   messengers: MessagesSquare,
   media: Music2,
+  timer: Timer,
   news: Newspaper,
   weather: CloudSun,
   traffic: Car,
@@ -85,7 +87,6 @@ export default function App(): JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [horoscopeOpen, setHoroscopeOpen] = useState(false)
   const [dndMenuOpen, setDndMenuOpen] = useState(false)
-  const [pomodoroMenuOpen, setPomodoroMenuOpen] = useState(false)
   const pomodoro = usePomodoro()
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
@@ -563,6 +564,8 @@ export default function App(): JSX.Element {
         )
       case 'media':
         return <MediaWidget {...commonProps} />
+      case 'timer':
+        return <TimerWidget controller={pomodoro} {...commonProps} />
       case 'news':
         return (
           <NewsWidget
@@ -675,15 +678,20 @@ export default function App(): JSX.Element {
           dndStatus={dndStatus}
           dndMenuOpen={dndMenuOpen}
           onToggleDndMenu={() => {
-            setPomodoroMenuOpen(false)
             setDndMenuOpen((prev) => !prev)
           }}
           pomodoro={pomodoro}
-          pomodoroMenuOpen={pomodoroMenuOpen}
-          onTogglePomodoroMenu={() => {
+          timerVisible={visibleSections.includes('timer')}
+          onToggleTimerSection={() => {
             setDndMenuOpen(false)
             pomodoro.clearFinishedFlag()
-            setPomodoroMenuOpen((prev) => !prev)
+            if (detachedOrder.includes('timer')) {
+              void attachSection('timer')
+            } else if (hiddenSections.includes('timer')) {
+              void showSection('timer')
+            } else {
+              void hideSection('timer')
+            }
           }}
         />
         {lastUpdateError ? (
@@ -997,10 +1005,6 @@ export default function App(): JSX.Element {
           onOpenSettings={openSettings}
           onClose={() => setDndMenuOpen(false)}
         />
-      ) : null}
-
-      {pomodoroMenuOpen ? (
-        <PomodoroModal pomodoro={pomodoro} onClose={() => setPomodoroMenuOpen(false)} />
       ) : null}
 
       {settingsOpen ? (

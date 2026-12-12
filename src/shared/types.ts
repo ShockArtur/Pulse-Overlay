@@ -40,6 +40,7 @@ export type WebServiceId = (typeof WEB_SERVICES)[number]
 export const WIDGET_SECTIONS = [
   'messengers',
   'media',
+  'timer',
   'news',
   'weather',
   'traffic',

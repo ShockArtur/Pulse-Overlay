@@ -13,8 +13,8 @@ interface HeaderProps {
   dndMenuOpen: boolean
   onToggleDndMenu: () => void
   pomodoro: PomodoroController
-  pomodoroMenuOpen: boolean
-  onTogglePomodoroMenu: () => void
+  timerVisible: boolean
+  onToggleTimerSection: () => void
 }
 
 export function Header({
@@ -25,8 +25,8 @@ export function Header({
   dndMenuOpen,
   onToggleDndMenu,
   pomodoro,
-  pomodoroMenuOpen,
-  onTogglePomodoroMenu
+  timerVisible,
+  onToggleTimerSection
 }: HeaderProps): JSX.Element {
   const [clock, setClock] = useState(() => formatClock())
   const [confirmQuit, setConfirmQuit] = useState(false)
@@ -101,9 +101,8 @@ export function Header({
         <span className="mr-1 font-mono text-[11px] tabular-nums text-slate-300">{clock}</span>
         <button
           type="button"
-          onClick={onTogglePomodoroMenu}
-          aria-pressed={pomodoro.anyRunning}
-          aria-expanded={pomodoroMenuOpen}
+          onClick={onToggleTimerSection}
+          aria-pressed={timerVisible}
           className={`relative flex h-7 items-center justify-center gap-1 rounded-lg transition hover:bg-white/[0.07] active:scale-95 ${
             showTimerChip ? 'px-1.5' : 'w-7'
           } ${
@@ -115,10 +114,18 @@ export function Header({
                   : 'bg-cyan-300/10 text-cyan-200'
                 : pomodoro.anyPaused
                   ? 'bg-amber-300/10 text-amber-200'
-                  : 'text-slate-400 hover:text-slate-200'
+                  : timerVisible
+                    ? 'bg-white/[0.06] text-slate-200'
+                    : 'text-slate-400 hover:text-slate-200'
           }`}
-          title={timerTooltip}
-          aria-label="Таймер и Помодоро"
+          title={
+            timerTooltipParts.length > 0
+              ? `${timerTooltip} (${timerVisible ? 'скрыть блок' : 'показать блок'})`
+              : timerVisible
+                ? 'Скрыть блок «Помодоро и таймер»'
+                : 'Показать блок «Помодоро и таймер»'
+          }
+          aria-label="Помодоро и таймер"
         >
           <Timer size={13} className={showTimerChip ? '' : 'opacity-70'} />
           {showTimerChip ? (

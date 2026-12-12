@@ -36,7 +36,7 @@ describe('normalizeSettings', () => {
     expect(res.windowWidth).toBe(420);
   });
 
-  it('appends new sections such as media to legacy sectionOrder', () => {
+  it('appends new sections such as media and timer to legacy sectionOrder', () => {
     const base = createDefaultSettings();
     const res = normalizeSettings(
       {
@@ -45,6 +45,7 @@ describe('normalizeSettings', () => {
       base
     );
     expect(res.sectionOrder).toContain('media');
+    expect(res.sectionOrder).toContain('timer');
     expect(res.sectionOrder.indexOf('messengers')).toBe(0);
   });
 });

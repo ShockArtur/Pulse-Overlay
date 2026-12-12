@@ -103,6 +103,7 @@ export const CORNER_LABELS: Record<Corner, string> = {
 export const SECTION_LABELS: Record<WidgetSection, string> = {
   messengers: 'Мессенджеры',
   media: 'Медиа',
+  timer: 'Таймер',
   news: 'Новости',
   weather: 'Погода',
   traffic: 'Пробки',
@@ -195,7 +196,7 @@ export function createDefaultSettings(): Settings {
     hiddenMessengers: [],
     enabledWebSessions: [],
     hiddenSections: [],
-    sectionOrder: ['messengers', 'media', 'news', 'weather', 'traffic', 'horoscope'],
+    sectionOrder: ['messengers', 'media', 'timer', 'news', 'weather', 'traffic', 'horoscope'],
     weatherLocation: { ...DEFAULT_WEATHER_LOCATION },
     trafficLocation: { ...DEFAULT_TRAFFIC_LOCATION },
     dnd: { ...DEFAULT_DND_SETTINGS },

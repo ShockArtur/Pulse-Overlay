@@ -279,6 +279,27 @@ export function usePomodoro(): PomodoroController {
   }, [state])
 
   useEffect(() => {
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key !== STORAGE_KEY || !event.newValue) return
+      try {
+        const parsed = JSON.parse(event.newValue) as Partial<StoredCombinedState>
+        const next: StoredCombinedState = {
+          pomodoro: sanitizePomodoroChannel(parsed.pomodoro),
+          timer: sanitizeTimerChannel(parsed.timer),
+          soundEnabled: parsed.soundEnabled !== false
+        }
+        setState((prev) =>
+          JSON.stringify(prev) === JSON.stringify(next) ? prev : next
+        )
+      } catch {
+        // Ignore malformed storage payload.
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  useEffect(() => {
     if (!state.pomodoro.running && !state.timer.running) return
 
     const tick = (): void => {
