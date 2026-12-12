@@ -8,7 +8,6 @@ import {
   Play,
   SkipBack,
   SkipForward,
-  Square,
   Volume1,
   Volume2,
   VolumeX
@@ -22,13 +21,33 @@ interface MediaWidgetProps {
   onHide?: () => void
 }
 
+function formatMediaTime(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec))
+  const hours = Math.floor(safe / 3600)
+  const mins = Math.floor((safe % 3600) / 60)
+  const secs = safe % 60
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
 export function MediaWidget({
   detached = false,
   onDetach,
   onAttach,
   onHide
 }: MediaWidgetProps): JSX.Element {
-  const { state, displayVolume, sendAction, changeVolume, commitVolume } = useMedia()
+  const {
+    state,
+    displayVolume,
+    displayPositionSec,
+    sendAction,
+    changeVolume,
+    commitVolume,
+    changeSeek,
+    commitSeek
+  } = useMedia()
   const effectiveVolume = state.muted ? 0 : displayVolume
   const trackLabel = state.title
     ? state.artist
@@ -39,6 +58,11 @@ export function MediaWidget({
   const VolumeIcon =
     state.muted || effectiveVolume === 0 ? VolumeX : effectiveVolume < 50 ? Volume1 : Volume2
 
+  const hasTimeline = state.durationSec > 0
+  const maxDuration = hasTimeline ? Math.max(1, Math.round(state.durationSec)) : 1
+  const currentPos = hasTimeline ? Math.min(maxDuration, Math.round(displayPositionSec)) : 0
+  const timelinePercent = hasTimeline ? Math.min(100, Math.max(0, (currentPos / maxDuration) * 100)) : 0
+
   return (
     <section className="glass-card animate-rise-in px-2.5 py-1.5">
       <div className={`flex items-center justify-between gap-2 ${detached ? 'drag-region cursor-grab' : ''}`}>
@@ -47,10 +71,7 @@ export function MediaWidget({
             size={11}
             className={`shrink-0 ${state.playing ? 'text-cyan-300' : 'text-slate-400'}`}
           />
-          <p
-            className="truncate text-[9.5px] font-medium text-slate-300"
-            title={trackLabel}
-          >
+          <p className="truncate text-[9.5px] font-medium text-slate-300" title={trackLabel}>
             {trackLabel}
           </p>
         </div>
@@ -92,6 +113,7 @@ export function MediaWidget({
         </div>
       </div>
 
+      {/* Строка 2: кнопки управления + громкость */}
       <div className="mt-1 flex items-center gap-1.5">
         <div className="flex shrink-0 items-center gap-0.5">
           <button
@@ -117,16 +139,6 @@ export function MediaWidget({
             aria-label={state.playing ? 'Пауза' : 'Запуск'}
           >
             {state.playing ? <Pause size={12} /> : <Play size={12} className="translate-x-[0.5px]" />}
-          </button>
-          <button
-            type="button"
-            disabled={!state.supported}
-            onClick={() => sendAction('stop')}
-            className="flex size-6 items-center justify-center rounded-md text-slate-400 transition hover:bg-white/[0.07] hover:text-slate-100 active:scale-95 disabled:opacity-40"
-            title="Остановить"
-            aria-label="Остановить"
-          >
-            <Square size={9} />
           </button>
           <button
             type="button"
@@ -178,6 +190,35 @@ export function MediaWidget({
             {effectiveVolume}%
           </span>
         </div>
+      </div>
+
+      {/* Строка 3: таймлайн трека */}
+      <div className="no-section-drag mt-1 flex items-center gap-1.5 px-0.5">
+        <span className="w-8 shrink-0 font-mono text-[8.5px] tabular-nums text-slate-400">
+          {hasTimeline ? formatMediaTime(currentPos) : '00:00'}
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={maxDuration}
+          step={1}
+          disabled={!state.supported || !hasTimeline}
+          value={currentPos}
+          draggable={false}
+          onDragStart={(event) => event.preventDefault()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onChange={(event) => changeSeek(Number(event.target.value))}
+          onMouseUp={(event) => commitSeek(Number(event.currentTarget.value))}
+          onTouchEnd={(event) => commitSeek(Number(event.currentTarget.value))}
+          onKeyUp={(event) => commitSeek(Number(event.currentTarget.value))}
+          aria-label="Таймлайн трека"
+          className="range-compact min-w-0 flex-1 cursor-pointer disabled:cursor-default disabled:opacity-35"
+          style={{ '--range-progress': `${timelinePercent}%` } as CSSProperties}
+        />
+        <span className="w-8 shrink-0 text-right font-mono text-[8.5px] tabular-nums text-slate-500">
+          {hasTimeline ? formatMediaTime(maxDuration) : '--:--'}
+        </span>
       </div>
     </section>
   )

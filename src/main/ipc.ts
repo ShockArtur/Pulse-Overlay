@@ -16,7 +16,7 @@ import { fetchHoroscope } from './horoscope'
 import { computeTimerUntil, getDndStatus, syncDndWatchers } from './dnd'
 import { getNotificationCapabilities } from './integrations'
 import { discoverNewsFeed, fetchNews } from './news'
-import { getMediaState, runMediaAction, setMediaVolume } from './media'
+import { getMediaState, runMediaAction, seekMedia, setMediaVolume } from './media'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
 import { fetchTraffic, parseTrafficLocation, searchTrafficCities } from './traffic'
@@ -325,7 +325,7 @@ export function registerIpcHandlers(store: SettingsStore): void {
   handle('media:get-state', () => getMediaState())
 
   handle('media:command', (_event, rawAction) => {
-    const valid: readonly MediaAction[] = ['playPause', 'stop', 'next', 'previous', 'toggleMute']
+    const valid: readonly MediaAction[] = ['playPause', 'next', 'previous', 'toggleMute']
     if (typeof rawAction !== 'string' || !valid.includes(rawAction as MediaAction)) {
       throw new Error('Неизвестная медиа-команда')
     }
@@ -337,6 +337,13 @@ export function registerIpcHandlers(store: SettingsStore): void {
       throw new Error('Некорректный уровень громкости')
     }
     return setMediaVolume(rawVolume)
+  })
+
+  handle('media:seek', (_event, rawPositionSec) => {
+    if (typeof rawPositionSec !== 'number' || !Number.isFinite(rawPositionSec)) {
+      throw new Error('Некорректная позиция перемотки')
+    }
+    return seekMedia(rawPositionSec)
   })
 
   handle('window:hide', () => {

@@ -91,6 +91,7 @@ const api: WidgetApi = {
     getState: () => ipcRenderer.invoke('media:get-state'),
     command: (action) => ipcRenderer.invoke('media:command', action),
     setVolume: (volume) => ipcRenderer.invoke('media:set-volume', volume),
+    seek: (positionSec) => ipcRenderer.invoke('media:seek', positionSec),
     onUpdate: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, state: Parameters<typeof callback>[0]) =>
         callback(state)

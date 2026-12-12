@@ -11,7 +11,10 @@ const DEFAULT_MEDIA_STATE: MediaState = {
   playing: false,
   hasSession: false,
   title: '',
-  artist: ''
+  artist: '',
+  positionSec: 0,
+  durationSec: 0,
+  updatedAtMs: 0
 }
 
 let currentState: MediaState = { ...DEFAULT_MEDIA_STATE }
@@ -218,6 +221,8 @@ function Read-MediaState {
   $hasSession = $false
   $title = ''
   $artist = ''
+  $positionSec = 0.0
+  $durationSec = 0.0
 
   $session = Get-SmtcSession
   if ($null -ne $session) {
@@ -235,6 +240,24 @@ function Read-MediaState {
         if ($null -ne $props.Artist) { $artist = "$($props.Artist)".Trim() }
       }
     } catch {}
+    try {
+      $tl = $session.GetTimelineProperties()
+      if ($null -ne $tl) {
+        $endSec = [Math]::Max(0.0, $tl.EndTime.TotalSeconds)
+        $posSec = [Math]::Max(0.0, $tl.Position.TotalSeconds)
+        if ($playing -and $endSec -gt 0.0 -and $tl.LastUpdatedTime.Year -gt 2000) {
+          $elapsed = ([DateTimeOffset]::UtcNow - $tl.LastUpdatedTime).TotalSeconds
+          if ($elapsed -gt 0.0 -and $elapsed -lt 86400.0) {
+            $posSec += $elapsed
+          }
+        }
+        if ($endSec -gt 0.0) {
+          $posSec = [Math]::Min($endSec, $posSec)
+        }
+        $positionSec = [Math]::Round($posSec, 1)
+        $durationSec = [Math]::Round($endSec, 1)
+      }
+    } catch {}
   }
 
   return @{
@@ -246,6 +269,8 @@ function Read-MediaState {
     hasSession = [bool]$hasSession
     title = $title
     artist = $artist
+    positionSec = $positionSec
+    durationSec = $durationSec
   }
 }
 
@@ -263,6 +288,16 @@ function Invoke-MediaCommand([string]$cmd) {
   }
 
   $session = Get-SmtcSession
+  if ($cmd.StartsWith('SEEK:')) {
+    $sec = 0.0
+    if ($null -ne $session -and [double]::TryParse($cmd.Substring(5), [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$sec)) {
+      try {
+        $ticks = [int64]([Math]::Max(0.0, $sec) * 10000000.0)
+        [void](Await-WinRT ($session.TryChangePlaybackPositionAsync($ticks)) ([bool]))
+      } catch {}
+    }
+    return
+  }
   switch ($cmd) {
     'PLAY_PAUSE' {
       $handled = $false
@@ -270,13 +305,6 @@ function Invoke-MediaCommand([string]$cmd) {
         try { $handled = [bool](Await-WinRT ($session.TryTogglePlayPauseAsync()) ([bool])) } catch {}
       }
       if (-not $handled) { [PulseMediaNative]::SendMediaKey(0xB3) }
-    }
-    'STOP' {
-      $handled = $false
-      if ($null -ne $session) {
-        try { $handled = [bool](Await-WinRT ($session.TryStopAsync()) ([bool])) } catch {}
-      }
-      if (-not $handled) { [PulseMediaNative]::SendMediaKey(0xB2) }
     }
     'NEXT' {
       $handled = $false
@@ -313,7 +341,8 @@ while (-not $pump.Eof) {
   }
 
   $state = Read-MediaState
-  $sig = "$($state.volume)|$($state.muted)|$($state.playing)|$($state.hasSession)|$($state.title)|$($state.artist)"
+  $posBucket = [int][Math]::Floor($state.positionSec)
+  $sig = "$($state.volume)|$($state.muted)|$($state.playing)|$($state.hasSession)|$($state.title)|$($state.artist)|$posBucket|$($state.durationSec)"
   if ($hadCmd -or $sig -ne $lastEmit) {
     $lastEmit = $sig
     Write-Json $state
@@ -329,6 +358,14 @@ function normalizeState(raw: Record<string, unknown>): MediaState {
     typeof raw.volume === 'number' && Number.isFinite(raw.volume)
       ? Math.min(100, Math.max(0, Math.round(raw.volume)))
       : currentState.volume
+  const durationSec =
+    typeof raw.durationSec === 'number' && Number.isFinite(raw.durationSec)
+      ? Math.max(0, raw.durationSec)
+      : 0
+  const positionSec =
+    typeof raw.positionSec === 'number' && Number.isFinite(raw.positionSec)
+      ? Math.max(0, durationSec > 0 ? Math.min(durationSec, raw.positionSec) : raw.positionSec)
+      : 0
   return {
     supported: process.platform === 'win32',
     volume,
@@ -336,7 +373,10 @@ function normalizeState(raw: Record<string, unknown>): MediaState {
     playing: typeof raw.playing === 'boolean' ? raw.playing : currentState.playing,
     hasSession: typeof raw.hasSession === 'boolean' ? raw.hasSession : currentState.hasSession,
     title: typeof raw.title === 'string' ? raw.title.trim().slice(0, 140) : '',
-    artist: typeof raw.artist === 'string' ? raw.artist.trim().slice(0, 100) : ''
+    artist: typeof raw.artist === 'string' ? raw.artist.trim().slice(0, 100) : '',
+    positionSec,
+    durationSec,
+    updatedAtMs: Date.now()
   }
 }
 
@@ -421,7 +461,6 @@ export function runMediaAction(action: MediaAction): MediaState {
   if (process.platform !== 'win32') return { ...DEFAULT_MEDIA_STATE, supported: false }
   const map: Record<MediaAction, string> = {
     playPause: 'PLAY_PAUSE',
-    stop: 'STOP',
     next: 'NEXT',
     previous: 'PREVIOUS',
     toggleMute: 'TOGGLE_MUTE'
@@ -429,9 +468,7 @@ export function runMediaAction(action: MediaAction): MediaState {
   if (action === 'toggleMute') {
     emitState({ ...currentState, muted: !currentState.muted })
   } else if (action === 'playPause') {
-    emitState({ ...currentState, playing: !currentState.playing })
-  } else if (action === 'stop') {
-    emitState({ ...currentState, playing: false })
+    emitState({ ...currentState, playing: !currentState.playing, updatedAtMs: Date.now() })
   }
   sendWorkerCommand(map[action])
   return { ...currentState }
@@ -446,6 +483,21 @@ export function setMediaVolume(volume: number): MediaState {
     muted: clamped > 0 ? false : currentState.muted
   })
   sendWorkerCommand(`SET_VOLUME:${clamped}`)
+  return { ...currentState }
+}
+
+export function seekMedia(positionSec: number): MediaState {
+  if (process.platform !== 'win32') return { ...DEFAULT_MEDIA_STATE, supported: false }
+  const clamped =
+    currentState.durationSec > 0
+      ? Math.min(currentState.durationSec, Math.max(0, positionSec))
+      : Math.max(0, positionSec)
+  emitState({
+    ...currentState,
+    positionSec: clamped,
+    updatedAtMs: Date.now()
+  })
+  sendWorkerCommand(`SEEK:${clamped.toFixed(1)}`)
   return { ...currentState }
 }
 

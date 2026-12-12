@@ -372,7 +372,7 @@ export interface LastUpdateStatus {
   targetVersion?: string
 }
 
-export type MediaAction = 'playPause' | 'stop' | 'next' | 'previous' | 'toggleMute'
+export type MediaAction = 'playPause' | 'next' | 'previous' | 'toggleMute'
 
 export interface MediaState {
   supported: boolean
@@ -382,6 +382,9 @@ export interface MediaState {
   hasSession: boolean
   title: string
   artist: string
+  positionSec: number
+  durationSec: number
+  updatedAtMs: number
 }
 
 /**
@@ -469,6 +472,7 @@ export interface WidgetApi {
     getState: () => Promise<MediaState>
     command: (action: MediaAction) => Promise<MediaState>
     setVolume: (volume: number) => Promise<MediaState>
+    seek: (positionSec: number) => Promise<MediaState>
     onUpdate: (callback: (state: MediaState) => void) => () => void
   }
   app: {

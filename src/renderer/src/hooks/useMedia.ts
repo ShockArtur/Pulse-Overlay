@@ -8,12 +8,26 @@ const INITIAL_MEDIA_STATE: MediaState = {
   playing: false,
   hasSession: false,
   title: '',
-  artist: ''
+  artist: '',
+  positionSec: 0,
+  durationSec: 0,
+  updatedAtMs: 0
+}
+
+function computeLivePosition(state: MediaState, nowMs: number): number {
+  if (state.durationSec <= 0) return 0
+  if (!state.playing || state.updatedAtMs <= 0) {
+    return Math.min(state.durationSec, Math.max(0, state.positionSec))
+  }
+  const elapsed = Math.max(0, (nowMs - state.updatedAtMs) / 1000)
+  return Math.min(state.durationSec, Math.max(0, state.positionSec + elapsed))
 }
 
 export function useMedia() {
   const [state, setState] = useState<MediaState>(INITIAL_MEDIA_STATE)
   const [draftVolume, setDraftVolume] = useState<number | null>(null)
+  const [draftPositionSec, setDraftPositionSec] = useState<number | null>(null)
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
   const throttleTimerRef = useRef<number | null>(null)
   const pendingVolumeRef = useRef<number | null>(null)
 
@@ -22,13 +36,17 @@ export function useMedia() {
     void window.widgetApi.media
       .getState()
       .then((next) => {
-        if (alive) setState(next)
+        if (alive) {
+          setState(next)
+          setNowMs(Date.now())
+        }
       })
       .catch(() => undefined)
 
     const unsubscribe = window.widgetApi.media.onUpdate((next) => {
       if (!alive) return
       setState(next)
+      setNowMs(Date.now())
       setDraftVolume((prev) => (prev !== null && prev === next.volume ? null : prev))
     })
 
@@ -42,10 +60,21 @@ export function useMedia() {
     }
   }, [])
 
+  useEffect(() => {
+    if (!state.playing || state.durationSec <= 0) return
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now())
+    }, 500)
+    return () => window.clearInterval(timer)
+  }, [state.durationSec, state.playing])
+
   const sendAction = useCallback((action: MediaAction) => {
     void window.widgetApi.media
       .command(action)
-      .then(setState)
+      .then((next) => {
+        setState(next)
+        setNowMs(Date.now())
+      })
       .catch(() => undefined)
   }, [])
 
@@ -88,11 +117,41 @@ export function useMedia() {
     [flushVolume]
   )
 
+  const changeSeek = useCallback(
+    (rawSec: number) => {
+      const maxSec = state.durationSec > 0 ? state.durationSec : 0
+      const clamped = Math.min(maxSec, Math.max(0, rawSec))
+      setDraftPositionSec(clamped)
+    },
+    [state.durationSec]
+  )
+
+  const commitSeek = useCallback(
+    (rawSec: number) => {
+      const maxSec = state.durationSec > 0 ? state.durationSec : 0
+      const clamped = Math.min(maxSec, Math.max(0, rawSec))
+      setDraftPositionSec(null)
+      void window.widgetApi.media
+        .seek(clamped)
+        .then((next) => {
+          setState(next)
+          setNowMs(Date.now())
+        })
+        .catch(() => undefined)
+    },
+    [state.durationSec]
+  )
+
+  const livePositionSec = computeLivePosition(state, nowMs)
+
   return {
     state,
     displayVolume: draftVolume ?? state.volume,
+    displayPositionSec: draftPositionSec ?? livePositionSec,
     sendAction,
     changeVolume,
-    commitVolume
+    commitVolume,
+    changeSeek,
+    commitSeek
   }
 }
