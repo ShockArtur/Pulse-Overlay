@@ -390,7 +390,7 @@ export function TimerWidget({
                     commitSimpleTimer(timerMinInput, event.target.value)
                   }}
                   aria-label="Секунды таймера"
-                  className="w-8 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
+                  className="w-10 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
                 />
                 <span className="text-[8.5px] text-slate-500">с</span>
               </label>

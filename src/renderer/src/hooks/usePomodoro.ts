@@ -37,6 +37,7 @@ interface StoredTimerChannel {
   running: boolean
   endAt: number | null
   remainingMs: number
+  runTotalMs?: number | null
 }
 
 interface StoredCombinedState {
@@ -91,7 +92,8 @@ function createDefaultState(): StoredCombinedState {
       seconds: 0,
       running: false,
       endAt: null,
-      remainingMs: 10 * 60_000
+      remainingMs: 10 * 60_000,
+      runTotalMs: null
     },
     soundEnabled: true
   }
@@ -151,11 +153,13 @@ function sanitizeTimerChannel(raw: Partial<StoredTimerChannel> | undefined): Sto
   const running = Boolean(raw.running) && typeof raw.endAt === 'number'
   const endAt = running && typeof raw.endAt === 'number' ? raw.endAt : null
   const liveRemaining = endAt ? Math.max(0, endAt - Date.now()) : remainingMs
+  const runTotalMs =
+    typeof raw.runTotalMs === 'number' && raw.runTotalMs > 0 ? raw.runTotalMs : null
 
   if (running && liveRemaining === 0) {
-    return { minutes, seconds, running: false, endAt: null, remainingMs: fallbackMs }
+    return { minutes, seconds, running: false, endAt: null, remainingMs: fallbackMs, runTotalMs: null }
   }
-  return { minutes, seconds, running, endAt, remainingMs: liveRemaining }
+  return { minutes, seconds, running, endAt, remainingMs: liveRemaining, runTotalMs }
 }
 
 function loadInitialState(): StoredCombinedState {
@@ -368,7 +372,8 @@ export function usePomodoro(): PomodoroController {
               ...prev.timer,
               running: false,
               endAt: null,
-              remainingMs: getTimerDurationMs(prev.timer.minutes, prev.timer.seconds)
+              remainingMs: getTimerDurationMs(prev.timer.minutes, prev.timer.seconds),
+              runTotalMs: null
             }
           }
         }
@@ -526,7 +531,8 @@ export function usePomodoro(): PomodoroController {
           ...t,
           running: true,
           endAt: Date.now() + duration,
-          remainingMs: duration
+          remainingMs: duration,
+          runTotalMs: t.runTotalMs ?? duration
         }
       }
     })
@@ -540,7 +546,8 @@ export function usePomodoro(): PomodoroController {
         ...prev.timer,
         running: false,
         endAt: null,
-        remainingMs: getTimerDurationMs(prev.timer.minutes, prev.timer.seconds)
+        remainingMs: getTimerDurationMs(prev.timer.minutes, prev.timer.seconds),
+        runTotalMs: null
       }
     }))
   }, [])
@@ -555,7 +562,9 @@ export function usePomodoro(): PomodoroController {
         ...prev.timer,
         minutes: clampedMin,
         seconds: clampedSec,
-        ...(prev.timer.running ? {} : { remainingMs: getTimerDurationMs(clampedMin, clampedSec) })
+        ...(prev.timer.running
+          ? {}
+          : { remainingMs: getTimerDurationMs(clampedMin, clampedSec), runTotalMs: null })
       }
     }))
   }, [])
@@ -577,7 +586,8 @@ export function usePomodoro(): PomodoroController {
 
   const pomodoroTotalMs = getPomodoroDurationMs(state.pomodoro)
   const pomodoroIsPaused = !state.pomodoro.running && state.pomodoro.remainingMs < pomodoroTotalMs
-  const timerTotalMs = getTimerDurationMs(state.timer.minutes, state.timer.seconds)
+  const timerTotalMs =
+    state.timer.runTotalMs ?? getTimerDurationMs(state.timer.minutes, state.timer.seconds)
   const timerIsPaused = !state.timer.running && state.timer.remainingMs < timerTotalMs
 
   return {
