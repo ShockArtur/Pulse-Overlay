@@ -48,7 +48,8 @@ export function TimerWidget({
   const [activeView, setActiveView] = useState<TimerViewTab>(() => loadInitialView())
   const [focusInput, setFocusInput] = useState(String(pomodoro.customFocusMin))
   const [breakInput, setBreakInput] = useState(String(pomodoro.customBreakMin))
-  const [timerInput, setTimerInput] = useState(String(timer.minutes))
+  const [timerMinInput, setTimerMinInput] = useState(String(timer.minutes))
+  const [timerSecInput, setTimerSecInput] = useState(String(timer.seconds))
 
   useEffect(() => {
     try {
@@ -64,8 +65,9 @@ export function TimerWidget({
   }, [pomodoro.customBreakMin, pomodoro.customFocusMin])
 
   useEffect(() => {
-    setTimerInput(String(timer.minutes))
-  }, [timer.minutes])
+    setTimerMinInput(String(timer.minutes))
+    setTimerSecInput(String(timer.seconds))
+  }, [timer.minutes, timer.seconds])
 
   const pomodoroProgress =
     pomodoro.totalMs > 0
@@ -93,11 +95,13 @@ export function TimerWidget({
     )
   }
 
-  const commitSimpleTimer = (rawMinutes: string): void => {
+  const commitSimpleTimer = (rawMinutes: string, rawSeconds: string): void => {
     const m = Number.parseInt(rawMinutes, 10)
-    if (Number.isFinite(m) && m >= 1) {
-      controller.setSimpleTimerMinutes(m)
-    }
+    const s = Number.parseInt(rawSeconds, 10)
+    controller.setSimpleTimerDuration(
+      Number.isFinite(m) ? m : timer.minutes,
+      Number.isFinite(s) ? s : timer.seconds
+    )
   }
 
   const pomoActive = pomodoro.running || pomodoro.isPaused
@@ -328,7 +332,7 @@ export function TimerWidget({
             <span className="text-[9.5px] font-medium text-slate-300">Время</span>
             <div className="flex items-center gap-0.5">
               {SIMPLE_TIMER_PRESETS.map((minutes) => {
-                const selected = timer.minutes === minutes
+                const selected = timer.minutes === minutes && timer.seconds === 0
                 return (
                   <button
                     key={minutes}
@@ -352,20 +356,35 @@ export function TimerWidget({
               {formatCountdown(timer.remainingMs)}
             </div>
             <div className="flex items-center gap-1">
-              <label className="mr-0.5 flex items-center gap-1">
+              <label className="flex items-center gap-0.5">
                 <input
                   type="number"
-                  min={1}
+                  min={0}
                   max={300}
-                  value={timerInput}
+                  value={timerMinInput}
                   onChange={(event) => {
-                    setTimerInput(event.target.value)
-                    commitSimpleTimer(event.target.value)
+                    setTimerMinInput(event.target.value)
+                    commitSimpleTimer(event.target.value, timerSecInput)
                   }}
                   aria-label="Минуты таймера"
-                  className="w-11 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
+                  className="w-9 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
                 />
                 <span className="text-[8.5px] text-slate-500">м</span>
+              </label>
+              <label className="mr-0.5 flex items-center gap-0.5">
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={timerSecInput}
+                  onChange={(event) => {
+                    setTimerSecInput(event.target.value)
+                    commitSimpleTimer(timerMinInput, event.target.value)
+                  }}
+                  aria-label="Секунды таймера"
+                  className="w-8 rounded border border-white/10 bg-black/30 px-1 py-0.5 text-center font-mono text-[9px] text-slate-100 outline-none focus:border-cyan-300/40"
+                />
+                <span className="text-[8.5px] text-slate-500">с</span>
               </label>
               <button
                 type="button"

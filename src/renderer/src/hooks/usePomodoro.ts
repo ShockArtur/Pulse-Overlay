@@ -32,6 +32,7 @@ interface StoredPomodoroChannel {
 
 interface StoredTimerChannel {
   minutes: number
+  seconds: number
   running: boolean
   endAt: number | null
   remainingMs: number
@@ -67,8 +68,9 @@ function getPomodoroDurationMs(
   return preset.breakMin * 60_000
 }
 
-function getTimerDurationMs(minutes: number): number {
-  return clampInt(minutes, 1, 300) * 60_000
+function getTimerDurationMs(minutes: number, seconds = 0): number {
+  const totalSec = clampInt(minutes, 0, 300) * 60 + clampInt(seconds, 0, 59)
+  return Math.max(1, totalSec) * 1000
 }
 
 function createDefaultState(): StoredCombinedState {
@@ -85,6 +87,7 @@ function createDefaultState(): StoredCombinedState {
     },
     timer: {
       minutes: 10,
+      seconds: 0,
       running: false,
       endAt: null,
       remainingMs: 10 * 60_000
@@ -138,8 +141,10 @@ function sanitizeTimerChannel(raw: Partial<StoredTimerChannel> | undefined): Sto
   const defaults = createDefaultState().timer
   if (!raw || typeof raw !== 'object') return defaults
   const minutes =
-    typeof raw.minutes === 'number' ? clampInt(raw.minutes, 1, 300) : defaults.minutes
-  const fallbackMs = getTimerDurationMs(minutes)
+    typeof raw.minutes === 'number' ? clampInt(raw.minutes, 0, 300) : defaults.minutes
+  const seconds =
+    typeof raw.seconds === 'number' ? clampInt(raw.seconds, 0, 59) : defaults.seconds
+  const fallbackMs = getTimerDurationMs(minutes, seconds)
   const remainingMs =
     typeof raw.remainingMs === 'number' && raw.remainingMs > 0 ? raw.remainingMs : fallbackMs
   const running = Boolean(raw.running) && typeof raw.endAt === 'number'
@@ -147,9 +152,9 @@ function sanitizeTimerChannel(raw: Partial<StoredTimerChannel> | undefined): Sto
   const liveRemaining = endAt ? Math.max(0, endAt - Date.now()) : remainingMs
 
   if (running && liveRemaining === 0) {
-    return { minutes, running: false, endAt: null, remainingMs: fallbackMs }
+    return { minutes, seconds, running: false, endAt: null, remainingMs: fallbackMs }
   }
-  return { minutes, running, endAt, remainingMs: liveRemaining }
+  return { minutes, seconds, running, endAt, remainingMs: liveRemaining }
 }
 
 function loadInitialState(): StoredCombinedState {
@@ -266,6 +271,7 @@ export interface PomodoroController {
   startOrPauseTimer: () => void
   resetTimer: () => void
   setSimpleTimerMinutes: (minutes: number) => void
+  setSimpleTimerDuration: (minutes: number, seconds: number) => void
   toggleSound: () => void
   clearFinishedFlag: () => void
 }
@@ -352,7 +358,7 @@ export function usePomodoro(): PomodoroController {
               ...prev.timer,
               running: false,
               endAt: null,
-              remainingMs: getTimerDurationMs(prev.timer.minutes)
+              remainingMs: getTimerDurationMs(prev.timer.minutes, prev.timer.seconds)
             }
           }
         }
@@ -498,7 +504,8 @@ export function usePomodoro(): PomodoroController {
           }
         }
       }
-      const duration = t.remainingMs > 0 ? t.remainingMs : getTimerDurationMs(t.minutes)
+      const duration =
+        t.remainingMs > 0 ? t.remainingMs : getTimerDurationMs(t.minutes, t.seconds)
       return {
         ...prev,
         timer: {
@@ -519,23 +526,32 @@ export function usePomodoro(): PomodoroController {
         ...prev.timer,
         running: false,
         endAt: null,
-        remainingMs: getTimerDurationMs(prev.timer.minutes)
+        remainingMs: getTimerDurationMs(prev.timer.minutes, prev.timer.seconds)
       }
     }))
   }, [])
 
-  const setSimpleTimerMinutes = useCallback((minutes: number) => {
+  const setSimpleTimerDuration = useCallback((minutes: number, seconds: number) => {
     setJustFinished(false)
-    const clamped = clampInt(minutes, 1, 300)
+    const clampedMin = clampInt(minutes, 0, 300)
+    const clampedSec = clampInt(seconds, 0, 59)
     setState((prev) => ({
       ...prev,
       timer: {
         ...prev.timer,
-        minutes: clamped,
-        ...(prev.timer.running ? {} : { remainingMs: getTimerDurationMs(clamped) })
+        minutes: clampedMin,
+        seconds: clampedSec,
+        ...(prev.timer.running ? {} : { remainingMs: getTimerDurationMs(clampedMin, clampedSec) })
       }
     }))
   }, [])
+
+  const setSimpleTimerMinutes = useCallback(
+    (minutes: number) => {
+      setSimpleTimerDuration(minutes, 0)
+    },
+    [setSimpleTimerDuration]
+  )
 
   const toggleSound = useCallback(() => {
     setState((prev) => ({ ...prev, soundEnabled: !prev.soundEnabled }))
@@ -547,7 +563,7 @@ export function usePomodoro(): PomodoroController {
 
   const pomodoroTotalMs = getPomodoroDurationMs(state.pomodoro)
   const pomodoroIsPaused = !state.pomodoro.running && state.pomodoro.remainingMs < pomodoroTotalMs
-  const timerTotalMs = getTimerDurationMs(state.timer.minutes)
+  const timerTotalMs = getTimerDurationMs(state.timer.minutes, state.timer.seconds)
   const timerIsPaused = !state.timer.running && state.timer.remainingMs < timerTotalMs
 
   return {
@@ -574,6 +590,7 @@ export function usePomodoro(): PomodoroController {
     startOrPauseTimer,
     resetTimer,
     setSimpleTimerMinutes,
+    setSimpleTimerDuration,
     toggleSound,
     clearFinishedFlag
   }
