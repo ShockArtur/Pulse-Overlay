@@ -72,6 +72,21 @@ public static class PulseMediaNative {
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    public static void FocusWindow(IntPtr hWnd) {
+        if (hWnd == IntPtr.Zero) return;
+        if (IsIconic(hWnd)) ShowWindow(hWnd, 9);
+        SetForegroundWindow(hWnd);
+    }
+
     public static void SendMediaKey(byte vk) {
         keybd_event(vk, 0, 0, UIntPtr.Zero);
         keybd_event(vk, 0, 2, UIntPtr.Zero);
@@ -320,6 +335,30 @@ function Invoke-MediaCommand([string]$cmd) {
       }
       if (-not $handled) { [PulseMediaNative]::SendMediaKey(0xB1) }
     }
+    'FOCUS_SOURCE' {
+      if ($null -eq $session) { break }
+      $aumid = ''
+      try { $aumid = "$($session.SourceAppUserModelId)".Trim() } catch {}
+      if (-not $aumid) { break }
+      $focused = $false
+      if (-not $aumid.Contains('!')) {
+        $procName = [System.IO.Path]::GetFileNameWithoutExtension($aumid)
+        if ($procName) {
+          try {
+            $proc = Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            if ($null -ne $proc) {
+              [PulseMediaNative]::FocusWindow($proc.MainWindowHandle)
+              $focused = $true
+            }
+          } catch {}
+        }
+      }
+      if (-not $focused) {
+        try {
+          Start-Process -FilePath 'explorer.exe' -ArgumentList "shell:AppsFolder\$aumid" | Out-Null
+        } catch {}
+      }
+    }
   }
 }
 
@@ -499,6 +538,11 @@ export function seekMedia(positionSec: number): MediaState {
   })
   sendWorkerCommand(`SEEK:${clamped.toFixed(1)}`)
   return { ...currentState }
+}
+
+export function focusMediaSource(): void {
+  if (process.platform !== 'win32') return
+  sendWorkerCommand('FOCUS_SOURCE')
 }
 
 export function disposeMediaController(): void {

@@ -1,6 +1,7 @@
 import type { CSSProperties, JSX } from 'react'
 import {
   CornerDownLeft,
+  ExternalLink,
   EyeOff,
   Maximize2,
   Music2,
@@ -43,6 +44,7 @@ export function MediaWidget({
     displayVolume,
     displayPositionSec,
     sendAction,
+    focusSource,
     changeVolume,
     commitVolume,
     changeSeek,
@@ -77,6 +79,17 @@ export function MediaWidget({
         </div>
 
         <div className="no-drag flex shrink-0 items-center gap-0.5">
+          {state.hasSession && state.supported ? (
+            <button
+              type="button"
+              onClick={focusSource}
+              className="flex size-5 items-center justify-center rounded text-slate-400 transition hover:bg-cyan-300/10 hover:text-cyan-200"
+              title="Перейти на источник музыки"
+              aria-label="Перейти на источник музыки"
+            >
+              <ExternalLink size={10} />
+            </button>
+          ) : null}
           {onDetach ? (
             <button
               type="button"

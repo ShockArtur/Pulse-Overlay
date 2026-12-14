@@ -473,6 +473,7 @@ export interface WidgetApi {
     command: (action: MediaAction) => Promise<MediaState>
     setVolume: (volume: number) => Promise<MediaState>
     seek: (positionSec: number) => Promise<MediaState>
+    focusSource: () => Promise<void>
     onUpdate: (callback: (state: MediaState) => void) => () => void
   }
   app: {

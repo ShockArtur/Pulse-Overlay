@@ -78,6 +78,10 @@ export function useMedia() {
       .catch(() => undefined)
   }, [])
 
+  const focusSource = useCallback(() => {
+    void window.widgetApi.media.focusSource().catch(() => undefined)
+  }, [])
+
   const flushVolume = useCallback((volume: number) => {
     void window.widgetApi.media
       .setVolume(volume)
@@ -149,6 +153,7 @@ export function useMedia() {
     displayVolume: draftVolume ?? state.volume,
     displayPositionSec: draftPositionSec ?? livePositionSec,
     sendAction,
+    focusSource,
     changeVolume,
     commitVolume,
     changeSeek,

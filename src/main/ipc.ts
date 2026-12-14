@@ -16,7 +16,7 @@ import { fetchHoroscope } from './horoscope'
 import { computeTimerUntil, getDndStatus, syncDndWatchers } from './dnd'
 import { getNotificationCapabilities } from './integrations'
 import { discoverNewsFeed, fetchNews } from './news'
-import { getMediaState, runMediaAction, seekMedia, setMediaVolume } from './media'
+import { focusMediaSource, getMediaState, runMediaAction, seekMedia, setMediaVolume } from './media'
 import type { SettingsStore } from './settings'
 import { normalizeFeedList } from './settings'
 import { fetchTraffic, parseTrafficLocation, searchTrafficCities } from './traffic'
@@ -344,6 +344,10 @@ export function registerIpcHandlers(store: SettingsStore): void {
       throw new Error('Некорректная позиция перемотки')
     }
     return seekMedia(rawPositionSec)
+  })
+
+  handle('media:focus-source', () => {
+    focusMediaSource()
   })
 
   handle('window:hide', () => {
