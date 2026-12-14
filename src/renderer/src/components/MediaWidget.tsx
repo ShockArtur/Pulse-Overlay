@@ -79,12 +79,17 @@ export function MediaWidget({
         </div>
 
         <div className="no-drag flex shrink-0 items-center gap-0.5">
-          {state.hasSession && state.supported ? (
+          {state.supported ? (
             <button
               type="button"
+              disabled={!state.hasSession}
               onClick={focusSource}
-              className="flex size-5 items-center justify-center rounded text-slate-400 transition hover:bg-cyan-300/10 hover:text-cyan-200"
-              title="Перейти на источник музыки"
+              className="flex size-5 items-center justify-center rounded text-slate-400 transition hover:bg-cyan-300/10 hover:text-cyan-200 disabled:cursor-default disabled:opacity-35"
+              title={
+                state.hasSession
+                  ? 'Перейти на источник музыки'
+                  : 'Нет активного источника музыки'
+              }
               aria-label="Перейти на источник музыки"
             >
               <ExternalLink size={10} />
