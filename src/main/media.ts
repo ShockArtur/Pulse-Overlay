@@ -371,15 +371,66 @@ function Invoke-MediaCommand([string]$cmd) {
       $aumid = ''
       try { $aumid = "$($session.SourceAppUserModelId)".Trim() } catch {}
       if (-not $aumid) { break }
+      $trackTitle = ''
+      try {
+        $props = Await-WinRT ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+        if ($null -ne $props -and $props.Title) {
+          $trackTitle = "$($props.Title)".Trim()
+        }
+      } catch {}
       $focused = $false
       if (-not $aumid.Contains('!')) {
         $procName = [System.IO.Path]::GetFileNameWithoutExtension($aumid)
         if ($procName) {
           try {
-            $proc = Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-            if ($null -ne $proc) {
-              [PulseMediaNative]::FocusWindow($proc.MainWindowHandle)
-              $focused = $true
+            $procs = @(Get-Process -Name $procName -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
+            if ($procs.Count -gt 0) {
+              if ($trackTitle) {
+                $titleMatch = $procs | Where-Object {
+                  $_.MainWindowTitle -and $_.MainWindowTitle.IndexOf($trackTitle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                } | Select-Object -First 1
+                if ($null -ne $titleMatch) {
+                  [PulseMediaNative]::FocusWindow($titleMatch.MainWindowHandle)
+                  $focused = $true
+                }
+              }
+              if (-not $focused -and $trackTitle) {
+                try {
+                  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop
+                  $tabCond = New-Object System.Windows.Automation.PropertyCondition(
+                    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+                    [System.Windows.Automation.ControlType]::TabItem
+                  )
+                  foreach ($p in $procs) {
+                    $root = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+                    if ($null -eq $root) { continue }
+                    $tabs = $root.FindAll([System.Windows.Automation.TreeScope]::Subtree, $tabCond)
+                    foreach ($tab in $tabs) {
+                      $tabName = ''
+                      try { $tabName = "$($tab.Current.Name)" } catch {}
+                      if ($tabName -and $tabName.IndexOf($trackTitle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                        [PulseMediaNative]::FocusWindow($p.MainWindowHandle)
+                        $selObj = $null
+                        if ($tab.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selObj)) {
+                          $selObj.Select()
+                        } else {
+                          $invObj = $null
+                          if ($tab.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invObj)) {
+                            $invObj.Invoke()
+                          }
+                        }
+                        $focused = $true
+                        break
+                      }
+                    }
+                    if ($focused) { break }
+                  }
+                } catch {}
+              }
+              if (-not $focused) {
+                [PulseMediaNative]::FocusWindow($procs[0].MainWindowHandle)
+                $focused = $true
+              }
             }
           } catch {}
         }
