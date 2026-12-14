@@ -22,6 +22,7 @@
     "build": "npm run typecheck && electron-vite build",
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder",
+    "release": "node scripts/release.mjs",
     "refs": "node scripts/fetch-references.mjs",
     "refs:force": "node scripts/fetch-references.mjs --force"
   },
