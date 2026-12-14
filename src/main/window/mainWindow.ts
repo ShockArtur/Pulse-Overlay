@@ -23,14 +23,12 @@ import {
   applyRoundedShape,
   clampInt,
   computeBounds,
-  computeEffectiveWidth,
   cursorDisplay,
   EDGE_MARGIN,
   hasVisibleArea,
   intersects,
   MIN_CONTENT_HEIGHT,
   positionWindow,
-  resolveZoomFactor,
 } from './geometry';
 import {
   applyAlwaysOnTop,
@@ -43,50 +41,6 @@ import {
   syncSingleWindowOpacity,
 } from './opacity';
 import { resourcePath, windowState } from './state';
-
-let displayListenersRegistered = false;
-
-export function applyZoomToWindow(win: BrowserWindow, zoom: number): void {
-  if (win.isDestroyed()) return;
-  try {
-    win.webContents.setZoomFactor(zoom);
-  } catch {
-    // Ignore zoom errors before webContents is ready.
-  }
-}
-
-function syncAllWindowsZoom(zoom: number): void {
-  windowState.currentZoomFactor = zoom;
-  if (windowState.mainWindow && !windowState.mainWindow.isDestroyed()) {
-    applyZoomToWindow(windowState.mainWindow, zoom);
-  }
-  for (const win of windowState.detachedWindows.values()) {
-    applyZoomToWindow(win, zoom);
-  }
-}
-
-function ensureDisplayListeners(): void {
-  if (displayListenersRegistered) return;
-  displayListenersRegistered = true;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const handleDisplayChange = (): void => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => {
-      const { mainWindow } = windowState;
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      if (!hasVisibleArea(mainWindow.getBounds())) {
-        positionWindow(windowState.currentCorner);
-      }
-      const display = screen.getDisplayMatching(mainWindow.getBounds());
-      const nextZoom = resolveZoomFactor(windowState.currentUiScaleSetting, display.workArea);
-      if (Math.abs(nextZoom - windowState.currentZoomFactor) > 0.001) {
-        syncAllWindowsZoom(nextZoom);
-      }
-    }, 150);
-  };
-  screen.on('display-metrics-changed', handleDisplayChange);
-  screen.on('display-removed', handleDisplayChange);
-}
 
 export function hideMainWindow(): void {
   hideDetachedWindows();
@@ -154,7 +108,6 @@ export function toggleMainWindow(): void {
 
 export function applyWindowSettings(settings: Settings, reposition = false): void {
   windowState.currentOpacity = settings.opacity;
-  windowState.currentUiScaleSetting = settings.uiScale ?? null;
   windowState.currentCorner = settings.corner;
   windowState.currentAlwaysOnTop = settings.alwaysOnTop;
   windowState.currentThemeMode = settings.themeMode ?? 'system';
@@ -162,19 +115,10 @@ export function applyWindowSettings(settings: Settings, reposition = false): voi
   nativeTheme.themeSource = windowState.currentThemeMode;
   const resolved = resolveTheme(windowState.currentThemeMode);
   broadcastToOverlayWindows('theme:changed', resolved);
-
-  const { mainWindow } = windowState;
-  const targetDisplay =
-    mainWindow && !mainWindow.isDestroyed()
-      ? screen.getDisplayMatching(mainWindow.getBounds())
-      : cursorDisplay();
-  const nextZoom = resolveZoomFactor(windowState.currentUiScaleSetting, targetDisplay.workArea);
-  syncAllWindowsZoom(nextZoom);
-
-  windowState.currentWidth = computeEffectiveWidth(
+  windowState.currentWidth = clampInt(
     settings.windowWidth ?? WINDOW_WIDTH,
-    nextZoom,
-    targetDisplay.workArea
+    MIN_WINDOW_WIDTH,
+    MAX_WINDOW_WIDTH
   );
   windowState.currentFixedHeight =
     typeof settings.windowHeight === 'number' && Number.isFinite(settings.windowHeight)
@@ -183,6 +127,7 @@ export function applyWindowSettings(settings: Settings, reposition = false): voi
 
   syncAllWindowsOpacity();
 
+  const { mainWindow } = windowState;
   if (mainWindow && !mainWindow.isDestroyed()) {
     applyWindowAppearance(mainWindow);
     applyRoundedShape(mainWindow);
@@ -237,32 +182,23 @@ export function createMainWindow(
   onPositionChange?: (position: { x: number; y: number }) => void
 ): BrowserWindow {
   windowState.currentOpacity = settings.opacity;
-  windowState.currentUiScaleSetting = settings.uiScale ?? null;
   windowState.currentCorner = settings.corner;
   windowState.currentAlwaysOnTop = settings.alwaysOnTop;
   windowState.currentThemeMode = settings.themeMode ?? 'system';
   windowState.currentBackdropMaterial = settings.backdropMaterial ?? 'solid';
   nativeTheme.themeSource = windowState.currentThemeMode;
   ensureThemeWatcher();
-  ensureDisplayListeners();
-
-  const initialDisplay = settings.windowPosition
-    ? screen.getDisplayNearestPoint(settings.windowPosition)
-    : cursorDisplay();
-  const initialZoom = resolveZoomFactor(windowState.currentUiScaleSetting, initialDisplay.workArea);
-  windowState.currentZoomFactor = initialZoom;
-
-  windowState.currentWidth = computeEffectiveWidth(
+  windowState.currentWidth = clampInt(
     settings.windowWidth ?? WINDOW_WIDTH,
-    initialZoom,
-    initialDisplay.workArea
+    MIN_WINDOW_WIDTH,
+    MAX_WINDOW_WIDTH
   );
   windowState.currentFixedHeight =
     typeof settings.windowHeight === 'number' && Number.isFinite(settings.windowHeight)
       ? clampInt(settings.windowHeight, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
       : null;
 
-  const display = initialDisplay;
+  const display = cursorDisplay();
   const defaultBounds = computeBounds(
     settings.corner,
     display.workArea,
@@ -315,7 +251,6 @@ export function createMainWindow(
       webSecurity: true,
       spellcheck: false,
       backgroundThrottling: false,
-      zoomFactor: initialZoom,
     },
   });
 
@@ -323,10 +258,6 @@ export function createMainWindow(
   windowState.mainWindowRevealed = false;
   windowState.windowHoverState.set(win, false);
   applyRoundedShape(win);
-
-  win.webContents.on('dom-ready', () => {
-    applyZoomToWindow(win, windowState.currentZoomFactor);
-  });
 
   win.on('resize', () => {
     applyRoundedShape(win);
@@ -364,15 +295,7 @@ export function createMainWindow(
 
   let moveSaveTimer: ReturnType<typeof setTimeout> | null = null;
   win.on('moved', () => {
-    if (win.isDestroyed()) return;
-    if (windowState.currentUiScaleSetting === null) {
-      const movedDisplay = screen.getDisplayMatching(win.getBounds());
-      const nextZoom = resolveZoomFactor(null, movedDisplay.workArea);
-      if (Math.abs(nextZoom - windowState.currentZoomFactor) > 0.001) {
-        syncAllWindowsZoom(nextZoom);
-      }
-    }
-    if (!onPositionChange) return;
+    if (!onPositionChange || win.isDestroyed()) return;
     if (moveSaveTimer) clearTimeout(moveSaveTimer);
     moveSaveTimer = setTimeout(() => {
       if (win.isDestroyed()) return;

@@ -217,18 +217,7 @@ function createDetachedWindow(section: WidgetSection, settings: Settings): Brows
       webSecurity: true,
       spellcheck: false,
       backgroundThrottling: false,
-      zoomFactor: windowState.currentZoomFactor,
     },
-  });
-
-  win.webContents.on('dom-ready', () => {
-    if (!win.isDestroyed()) {
-      try {
-        win.webContents.setZoomFactor(windowState.currentZoomFactor);
-      } catch {
-        // Ignore zoom errors before webContents is ready.
-      }
-    }
   });
 
   windowState.detachedWindows.set(section, win);

@@ -3,16 +3,13 @@ import type { BrowserWindow, Display, Rectangle } from 'electron';
 import {
   DETACHED_WINDOW_HEIGHT,
   DETACHED_WINDOW_WIDTH,
-  MAX_UI_SCALE,
   MAX_WINDOW_HEIGHT,
   MAX_WINDOW_WIDTH,
   MIN_DETACHED_HEIGHT,
   MIN_DETACHED_WIDTH,
-  MIN_UI_SCALE,
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
   WINDOW_HEIGHT,
-  WINDOW_WIDTH,
 } from '../../shared/defaults';
 import type { Corner, WidgetSection, WindowBounds } from '../../shared/types';
 import { isGlassBackdropActive } from './opacity';
@@ -24,39 +21,6 @@ const WINDOW_CORNER_RADIUS = 24;
 
 export function clampInt(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)));
-}
-
-export function computeAutoZoomFactor(workArea: Rectangle): number {
-  const h = workArea.height;
-  if (h < 900) {
-    const raw = Math.max(0.8, h / 940);
-    return Math.round(raw * 20) / 20;
-  }
-  if (h > 1220) {
-    const raw = Math.min(1.35, 1 + (h - 1220) / 1400);
-    return Math.round(raw * 20) / 20;
-  }
-  return 1;
-}
-
-export function resolveZoomFactor(
-  uiScale: number | null | undefined,
-  workArea: Rectangle
-): number {
-  if (typeof uiScale === 'number' && Number.isFinite(uiScale)) {
-    return Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, uiScale));
-  }
-  return computeAutoZoomFactor(workArea);
-}
-
-export function computeEffectiveWidth(
-  requestedWidth: number,
-  zoomFactor: number,
-  workArea: Rectangle
-): number {
-  const maxW = Math.max(MIN_WINDOW_WIDTH, Math.min(MAX_WINDOW_WIDTH, workArea.width - EDGE_MARGIN * 2));
-  const target = requestedWidth === WINDOW_WIDTH ? requestedWidth * zoomFactor : requestedWidth;
-  return clampInt(target, MIN_WINDOW_WIDTH, maxW);
 }
 
 export function applyRoundedShape(win: BrowserWindow, radius = WINDOW_CORNER_RADIUS): void {
@@ -203,12 +167,10 @@ export function resizeWindowToContent(
   const section = getSectionForWindow(win);
   const current = win.getBounds();
   const display = screen.getDisplayMatching(current);
-  const zoom = win.webContents.getZoomFactor() || windowState.currentZoomFactor || 1;
-  const scaledHeight = contentHeight * zoom;
   const maxScreenHeight = Math.min(MAX_WINDOW_HEIGHT, display.workArea.height - EDGE_MARGIN * 2);
 
   if (section === null) {
-    const clampedAuto = clampInt(scaledHeight, MIN_CONTENT_HEIGHT, maxScreenHeight);
+    const clampedAuto = clampInt(contentHeight, MIN_CONTENT_HEIGHT, maxScreenHeight);
     if (!force) {
       windowState.lastAutoContentHeight = clampedAuto;
     }
@@ -216,14 +178,14 @@ export function resizeWindowToContent(
     let targetHeight: number;
     if (windowState.currentFixedHeight !== null) {
       if (force) {
-        const needed = clampInt(scaledHeight, MIN_WINDOW_HEIGHT, maxScreenHeight);
+        const needed = clampInt(contentHeight, MIN_WINDOW_HEIGHT, maxScreenHeight);
         targetHeight = Math.max(Math.min(windowState.currentFixedHeight, maxScreenHeight), needed);
       } else {
         targetHeight = clampInt(windowState.currentFixedHeight, MIN_WINDOW_HEIGHT, maxScreenHeight);
       }
     } else {
       targetHeight = force
-        ? clampInt(scaledHeight, MIN_CONTENT_HEIGHT, maxScreenHeight)
+        ? clampInt(contentHeight, MIN_CONTENT_HEIGHT, maxScreenHeight)
         : clampedAuto;
     }
 
@@ -245,13 +207,13 @@ export function resizeWindowToContent(
   let targetHeight: number;
   if (typeof manualHeight === 'number') {
     if (force) {
-      const needed = clampInt(scaledHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
+      const needed = clampInt(contentHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
       targetHeight = Math.max(Math.min(manualHeight, maxScreenHeight), needed);
     } else {
       targetHeight = clampInt(manualHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
     }
   } else {
-    targetHeight = clampInt(scaledHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
+    targetHeight = clampInt(contentHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
   }
 
   if (Math.abs(current.height - targetHeight) < 2) return;
@@ -289,16 +251,13 @@ export function setOverlayWindowBounds(
   if (!win || win.isDestroyed()) return rawBounds;
 
   const section = getSectionForWindow(win);
-  const display = screen.getDisplayMatching(win.getBounds());
-  const maxW = Math.min(MAX_WINDOW_WIDTH, Math.max(MIN_WINDOW_WIDTH, display.workArea.width - EDGE_MARGIN * 2));
-  const maxH = Math.min(MAX_WINDOW_HEIGHT, Math.max(MIN_WINDOW_HEIGHT, display.workArea.height - EDGE_MARGIN * 2));
   const minW = section ? MIN_DETACHED_WIDTH : MIN_WINDOW_WIDTH;
   const minH = section ? MIN_DETACHED_HEIGHT : MIN_WINDOW_HEIGHT;
   const clamped: WindowBounds = {
     x: Math.round(rawBounds.x),
     y: Math.round(rawBounds.y),
-    width: clampInt(rawBounds.width, minW, maxW),
-    height: clampInt(rawBounds.height, minH, maxH),
+    width: clampInt(rawBounds.width, minW, MAX_WINDOW_WIDTH),
+    height: clampInt(rawBounds.height, minH, MAX_WINDOW_HEIGHT),
   };
 
   if (section === null) {
