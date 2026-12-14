@@ -22,6 +22,7 @@ export {
   createMainWindow,
   hideMainWindow,
   openSettingsInMainWindow,
+  setWindowPreviewUiScale,
   showMainWindow,
   toggleMainWindow,
 } from './window/mainWindow';

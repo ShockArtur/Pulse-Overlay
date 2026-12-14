@@ -1,5 +1,11 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webFrame } from 'electron'
 import type { WidgetApi } from '../shared/types'
+
+ipcRenderer.on('window:zoom-changed', (_event, zoom: unknown) => {
+  if (typeof zoom === 'number' && Number.isFinite(zoom) && zoom > 0) {
+    webFrame.setZoomFactor(zoom)
+  }
+})
 
 const api: WidgetApi = {
   settings: {
@@ -52,7 +58,8 @@ const api: WidgetApi = {
     attachSection: (section) => ipcRenderer.invoke('window:attach-section', section),
     openSettings: () => ipcRenderer.invoke('window:open-settings'),
     setHoverOpacity: (hovered) => ipcRenderer.invoke('window:set-hover-opacity', hovered),
-    previewOpacity: (opacity) => ipcRenderer.invoke('window:preview-opacity', opacity)
+    previewOpacity: (opacity) => ipcRenderer.invoke('window:preview-opacity', opacity),
+    previewUiScale: (scale) => ipcRenderer.invoke('window:preview-ui-scale', scale)
   },
   integrations: {
     getNotificationCapabilities: () => ipcRenderer.invoke('integrations:capabilities'),

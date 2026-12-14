@@ -17,7 +17,10 @@ import {
   ACCENT_THEME_META,
   CORNER_LABELS,
   DEFAULT_DND_SETTINGS,
+  DEFAULT_UI_SCALE,
   HOTKEY,
+  MAX_UI_SCALE,
+  MIN_UI_SCALE,
   SECTION_LABELS,
 } from '../../../../shared/defaults';
 import { formatHotkey, formatIpcError } from '../../utils/format';
@@ -220,6 +223,55 @@ export function GeneralTab({
           />
           <p className="mt-2 text-[8.5px] leading-snug text-slate-600">
             Применяется ко всему окну. 100% — полностью непрозрачный виджет.
+          </p>
+        </div>
+
+        <div
+          className="glass-inset mt-2 rounded-xl px-3 py-2.5"
+          onMouseLeave={() => {
+            void window.widgetApi.window.previewUiScale(null);
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] text-slate-400">Масштаб интерфейса</span>
+            <div className="flex items-center gap-1.5">
+              {(draft.uiScale ?? DEFAULT_UI_SCALE) !== DEFAULT_UI_SCALE ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft({ ...draft, uiScale: DEFAULT_UI_SCALE });
+                    void window.widgetApi.window.previewUiScale(DEFAULT_UI_SCALE);
+                  }}
+                  className="rounded-md border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[8.5px] text-slate-300 transition hover:bg-white/[0.08]"
+                  title="Сбросить масштаб до базовых 100%"
+                >
+                  100%
+                </button>
+              ) : null}
+              <span className="font-mono text-[10px] tabular-nums text-cyan-200/80">
+                {Math.round((draft.uiScale ?? DEFAULT_UI_SCALE) * 100)}%
+              </span>
+            </div>
+          </div>
+          <Slider
+            id="ui-scale-range"
+            label="Уменьшение / увеличение"
+            valueLabel={`${Math.round((draft.uiScale ?? DEFAULT_UI_SCALE) * 100)}%`}
+            min={Math.round(MIN_UI_SCALE * 100)}
+            max={Math.round(MAX_UI_SCALE * 100)}
+            step={5}
+            value={Math.round((draft.uiScale ?? DEFAULT_UI_SCALE) * 100)}
+            onChange={(val) => {
+              const next = Math.round(val) / 100;
+              setDraft({ ...draft, uiScale: next });
+              void window.widgetApi.window.previewUiScale(next);
+            }}
+            className="mt-2 w-full"
+            labelClassName="text-[9.5px] text-slate-500"
+            valueClassName="font-mono text-[9.5px] tabular-nums text-slate-400"
+          />
+          <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+            100% — базовый размер (как в v0.2.32). Можно уменьшить до 75% или увеличить до 140%.
           </p>
         </div>
 

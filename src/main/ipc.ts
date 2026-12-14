@@ -50,6 +50,7 @@ import {
   setOverlayWindowBounds,
   setWindowHover,
   setWindowPreviewOpacity,
+  setWindowPreviewUiScale,
   syncDetachedWindows
 } from './window'
 import {
@@ -546,6 +547,13 @@ export function registerIpcHandlers(store: SettingsStore): void {
       throw new Error('Некорректная прозрачность предпросмотра')
     }
     setWindowPreviewOpacity(rawOpacity)
+  })
+
+  handle('window:preview-ui-scale', (_event, rawScale) => {
+    if (rawScale !== null && (typeof rawScale !== 'number' || !Number.isFinite(rawScale))) {
+      throw new Error('Некорректный масштаб предпросмотра')
+    }
+    setWindowPreviewUiScale(rawScale)
   })
 
   handle('app:open-external', async (_event, rawUrl) => {

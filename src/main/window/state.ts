@@ -1,7 +1,7 @@
 import { app } from 'electron';
 import type { BrowserWindow } from 'electron';
 import { join } from 'node:path';
-import { WINDOW_HEIGHT, WINDOW_WIDTH } from '../../shared/defaults';
+import { DEFAULT_UI_SCALE, WINDOW_HEIGHT, WINDOW_WIDTH } from '../../shared/defaults';
 import type {
   BackdropMaterial,
   Corner,
@@ -25,6 +25,8 @@ export const windowState = {
   detachedCallbacks: null as DetachedWindowCallbacks | null,
   quitting: false,
   currentOpacity: 1,
+  currentUiScale: DEFAULT_UI_SCALE,
+  previewUiScale: null as number | null,
   currentAlwaysOnTop: true,
   previewOpacity: null as number | null,
   currentCorner: 'top-right' as Corner,

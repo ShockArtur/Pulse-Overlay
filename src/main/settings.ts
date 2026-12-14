@@ -37,14 +37,17 @@ import {
   DEFAULT_MESSENGER_LIMIT,
   DEFAULT_MESSENGER_TAB_LIMIT,
   DEFAULT_NEWS_REFRESH_SEC,
+  DEFAULT_UI_SCALE,
   MAX_MESSENGER_LIMIT,
   MAX_NEWS_LIMIT,
+  MAX_UI_SCALE,
   MAX_WINDOW_HEIGHT,
   MAX_WINDOW_WIDTH,
   MIN_DETACHED_HEIGHT,
   MIN_DETACHED_WIDTH,
   MIN_MESSENGER_LIMIT,
   MIN_NEWS_LIMIT,
+  MIN_UI_SCALE,
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
   NEWS_REFRESH_OPTIONS_SEC,
@@ -101,6 +104,14 @@ function normalizeWindowPosition(
 
 function clampInt(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)))
+}
+
+function normalizeUiScale(value: unknown, fallback?: number): number {
+  const base =
+    typeof fallback === 'number' && Number.isFinite(fallback) ? fallback : DEFAULT_UI_SCALE
+  const raw = typeof value === 'number' && Number.isFinite(value) ? value : base
+  const clamped = Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, raw))
+  return Math.round(clamped * 20) / 20
 }
 
 function normalizeWindowWidth(value: unknown, fallback?: number): number {
@@ -293,6 +304,7 @@ export function normalizeSettings(input: unknown, base: Settings): Settings {
       ? (candidate.zodiacSign as ZodiacSign)
       : base.zodiacSign,
     opacity: Math.round(opacity * 100) / 100,
+    uiScale: normalizeUiScale(candidate.uiScale, base.uiScale),
     accentTheme: isOneOf(ACCENT_THEMES, candidate.accentTheme)
       ? (candidate.accentTheme as AccentTheme)
       : base.accentTheme,

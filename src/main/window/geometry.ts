@@ -167,10 +167,12 @@ export function resizeWindowToContent(
   const section = getSectionForWindow(win);
   const current = win.getBounds();
   const display = screen.getDisplayMatching(current);
+  const zoom = windowState.previewUiScale ?? windowState.currentUiScale ?? 1;
+  const scaledHeight = contentHeight * zoom;
   const maxScreenHeight = Math.min(MAX_WINDOW_HEIGHT, display.workArea.height - EDGE_MARGIN * 2);
 
   if (section === null) {
-    const clampedAuto = clampInt(contentHeight, MIN_CONTENT_HEIGHT, maxScreenHeight);
+    const clampedAuto = clampInt(scaledHeight, MIN_CONTENT_HEIGHT, maxScreenHeight);
     if (!force) {
       windowState.lastAutoContentHeight = clampedAuto;
     }
@@ -178,14 +180,14 @@ export function resizeWindowToContent(
     let targetHeight: number;
     if (windowState.currentFixedHeight !== null) {
       if (force) {
-        const needed = clampInt(contentHeight, MIN_WINDOW_HEIGHT, maxScreenHeight);
+        const needed = clampInt(scaledHeight, MIN_WINDOW_HEIGHT, maxScreenHeight);
         targetHeight = Math.max(Math.min(windowState.currentFixedHeight, maxScreenHeight), needed);
       } else {
         targetHeight = clampInt(windowState.currentFixedHeight, MIN_WINDOW_HEIGHT, maxScreenHeight);
       }
     } else {
       targetHeight = force
-        ? clampInt(contentHeight, MIN_CONTENT_HEIGHT, maxScreenHeight)
+        ? clampInt(scaledHeight, MIN_CONTENT_HEIGHT, maxScreenHeight)
         : clampedAuto;
     }
 
@@ -207,13 +209,13 @@ export function resizeWindowToContent(
   let targetHeight: number;
   if (typeof manualHeight === 'number') {
     if (force) {
-      const needed = clampInt(contentHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
+      const needed = clampInt(scaledHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
       targetHeight = Math.max(Math.min(manualHeight, maxScreenHeight), needed);
     } else {
       targetHeight = clampInt(manualHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
     }
   } else {
-    targetHeight = clampInt(contentHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
+    targetHeight = clampInt(scaledHeight, MIN_DETACHED_HEIGHT, maxScreenHeight);
   }
 
   if (Math.abs(current.height - targetHeight) < 2) return;

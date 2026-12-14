@@ -48,4 +48,12 @@ describe('normalizeSettings', () => {
     expect(res.sectionOrder).toContain('timer');
     expect(res.sectionOrder.indexOf('messengers')).toBe(0);
   });
+
+  it('normalizes uiScale around 1.0 baseline (0.75..1.4)', () => {
+    const base = createDefaultSettings();
+    expect(base.uiScale).toBe(1);
+    expect(normalizeSettings({ uiScale: 0.5 }, base).uiScale).toBe(0.75);
+    expect(normalizeSettings({ uiScale: 2.0 }, base).uiScale).toBe(1.4);
+    expect(normalizeSettings({ uiScale: 1.13 }, base).uiScale).toBe(1.15);
+  });
 });

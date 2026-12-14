@@ -470,7 +470,15 @@ export default function App(): JSX.Element {
       window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [horoscopeOpen, measureAndResize, onboardingOpen, settings, settingsOpen, whatsNewOpen])
+  }, [
+    horoscopeOpen,
+    measureAndResize,
+    onboardingOpen,
+    settings,
+    settings?.uiScale,
+    settingsOpen,
+    whatsNewOpen
+  ])
 
   if (!hasBridge) {
     return (

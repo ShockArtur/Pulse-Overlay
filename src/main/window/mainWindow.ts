@@ -3,8 +3,11 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  DEFAULT_UI_SCALE,
+  MAX_UI_SCALE,
   MAX_WINDOW_HEIGHT,
   MAX_WINDOW_WIDTH,
+  MIN_UI_SCALE,
   MIN_WINDOW_HEIGHT,
   MIN_WINDOW_WIDTH,
   WINDOW_HEIGHT,
@@ -41,6 +44,39 @@ import {
   syncSingleWindowOpacity,
 } from './opacity';
 import { resourcePath, windowState } from './state';
+
+function resolveEffectiveUiScale(): number {
+  const raw = windowState.previewUiScale ?? windowState.currentUiScale ?? DEFAULT_UI_SCALE;
+  return Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, raw));
+}
+
+export function applyZoomToWindow(win: BrowserWindow, zoom: number): void {
+  if (win.isDestroyed()) return;
+  try {
+    win.webContents.setZoomFactor(zoom);
+    win.webContents.send('window:zoom-changed', zoom);
+  } catch {
+    // Ignore zoom errors before webContents is ready.
+  }
+}
+
+function syncAllWindowsZoom(zoom: number): void {
+  if (windowState.mainWindow && !windowState.mainWindow.isDestroyed()) {
+    applyZoomToWindow(windowState.mainWindow, zoom);
+  }
+  for (const win of windowState.detachedWindows.values()) {
+    applyZoomToWindow(win, zoom);
+  }
+}
+
+export function setWindowPreviewUiScale(scale: number | null): void {
+  if (scale === null) {
+    windowState.previewUiScale = null;
+  } else {
+    windowState.previewUiScale = Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, scale));
+  }
+  syncAllWindowsZoom(resolveEffectiveUiScale());
+}
 
 export function hideMainWindow(): void {
   hideDetachedWindows();
@@ -108,6 +144,11 @@ export function toggleMainWindow(): void {
 
 export function applyWindowSettings(settings: Settings, reposition = false): void {
   windowState.currentOpacity = settings.opacity;
+  windowState.currentUiScale =
+    typeof settings.uiScale === 'number' && Number.isFinite(settings.uiScale)
+      ? Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, settings.uiScale))
+      : DEFAULT_UI_SCALE;
+  windowState.previewUiScale = null;
   windowState.currentCorner = settings.corner;
   windowState.currentAlwaysOnTop = settings.alwaysOnTop;
   windowState.currentThemeMode = settings.themeMode ?? 'system';
@@ -115,11 +156,13 @@ export function applyWindowSettings(settings: Settings, reposition = false): voi
   nativeTheme.themeSource = windowState.currentThemeMode;
   const resolved = resolveTheme(windowState.currentThemeMode);
   broadcastToOverlayWindows('theme:changed', resolved);
-  windowState.currentWidth = clampInt(
-    settings.windowWidth ?? WINDOW_WIDTH,
-    MIN_WINDOW_WIDTH,
-    MAX_WINDOW_WIDTH
-  );
+
+  const zoom = resolveEffectiveUiScale();
+  syncAllWindowsZoom(zoom);
+
+  const baseWidth = settings.windowWidth ?? WINDOW_WIDTH;
+  const targetWidth = baseWidth === WINDOW_WIDTH ? Math.round(baseWidth * zoom) : baseWidth;
+  windowState.currentWidth = clampInt(targetWidth, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH);
   windowState.currentFixedHeight =
     typeof settings.windowHeight === 'number' && Number.isFinite(settings.windowHeight)
       ? clampInt(settings.windowHeight, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
@@ -182,17 +225,21 @@ export function createMainWindow(
   onPositionChange?: (position: { x: number; y: number }) => void
 ): BrowserWindow {
   windowState.currentOpacity = settings.opacity;
+  windowState.currentUiScale =
+    typeof settings.uiScale === 'number' && Number.isFinite(settings.uiScale)
+      ? Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, settings.uiScale))
+      : DEFAULT_UI_SCALE;
+  windowState.previewUiScale = null;
   windowState.currentCorner = settings.corner;
   windowState.currentAlwaysOnTop = settings.alwaysOnTop;
   windowState.currentThemeMode = settings.themeMode ?? 'system';
   windowState.currentBackdropMaterial = settings.backdropMaterial ?? 'solid';
   nativeTheme.themeSource = windowState.currentThemeMode;
   ensureThemeWatcher();
-  windowState.currentWidth = clampInt(
-    settings.windowWidth ?? WINDOW_WIDTH,
-    MIN_WINDOW_WIDTH,
-    MAX_WINDOW_WIDTH
-  );
+  const initialZoom = resolveEffectiveUiScale();
+  const baseWidth = settings.windowWidth ?? WINDOW_WIDTH;
+  const targetWidth = baseWidth === WINDOW_WIDTH ? Math.round(baseWidth * initialZoom) : baseWidth;
+  windowState.currentWidth = clampInt(targetWidth, MIN_WINDOW_WIDTH, MAX_WINDOW_WIDTH);
   windowState.currentFixedHeight =
     typeof settings.windowHeight === 'number' && Number.isFinite(settings.windowHeight)
       ? clampInt(settings.windowHeight, MIN_WINDOW_HEIGHT, MAX_WINDOW_HEIGHT)
@@ -251,6 +298,7 @@ export function createMainWindow(
       webSecurity: true,
       spellcheck: false,
       backgroundThrottling: false,
+      zoomFactor: initialZoom,
     },
   });
 
@@ -258,6 +306,10 @@ export function createMainWindow(
   windowState.mainWindowRevealed = false;
   windowState.windowHoverState.set(win, false);
   applyRoundedShape(win);
+
+  win.webContents.on('dom-ready', () => {
+    applyZoomToWindow(win, resolveEffectiveUiScale());
+  });
 
   win.on('resize', () => {
     applyRoundedShape(win);

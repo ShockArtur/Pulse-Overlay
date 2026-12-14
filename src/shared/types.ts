@@ -219,6 +219,8 @@ export interface Settings {
   zodiacSign: ZodiacSign
   /** Whole-window opacity, 0.55..1. */
   opacity: number
+  /** Interface zoom scale factor, 0.75..1.4 (1 = 100%, v0.2.32 baseline). */
+  uiScale?: number
   /** Accent color theme for the widget shell and controls. */
   accentTheme: AccentTheme
   /** Color theme mode: follow Windows ('system'), 'dark', or 'light'. */
@@ -448,6 +450,8 @@ export interface WidgetApi {
     setHoverOpacity: (hovered: boolean) => Promise<void>
     /** Temporarily preview window opacity while dragging the slider; null restores normal mode. */
     previewOpacity: (opacity: number | null) => Promise<void>
+    /** Temporarily preview UI scale while dragging the slider; null restores saved scale. */
+    previewUiScale: (scale: number | null) => Promise<void>
   }
   integrations: {
     getNotificationCapabilities: () => Promise<NotificationCapabilities>
