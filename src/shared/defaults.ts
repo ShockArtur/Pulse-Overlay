@@ -151,7 +151,7 @@ export const ACCENT_THEME_META: Record<
 }
 
 export const RELEASE_NOTES = {
-  version: '0.2.38',
+  version: '0.2.39',
   features: [
     'Мессенджеры: Web-сессии, уведомления ОС Windows (WinRT) или демо-режим с сохранением истории на диск',
     'Медиа: мини-блок управления воспроизведением (назад, запуск/пауза, вперёд), громкостью Windows и таймлайном трека',
