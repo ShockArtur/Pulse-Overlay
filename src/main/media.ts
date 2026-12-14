@@ -1,5 +1,8 @@
 import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
+import { unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import type { MediaAction, MediaState } from '../shared/types'
 import { broadcastToOverlayWindows } from './window'
@@ -455,16 +458,26 @@ function emitState(next: MediaState): void {
   broadcastToOverlayWindows('media:update', next)
 }
 
+let workerScriptPath: string | null = null
+
+function getWorkerScriptPath(): string {
+  if (!workerScriptPath) {
+    workerScriptPath = join(tmpdir(), `pulse-overlay-media-worker-${process.pid}.ps1`)
+  }
+  writeFileSync(workerScriptPath, `\uFEFF${buildMediaWorkerScript()}`, 'utf8')
+  return workerScriptPath
+}
+
 function ensureWorker(): ChildProcessWithoutNullStreams | null {
   if (process.platform !== 'win32' || disposed) return null
   if (worker && !worker.killed) return worker
 
-  const encoded = Buffer.from(buildMediaWorkerScript(), 'utf16le').toString('base64')
   let child: ChildProcessWithoutNullStreams
   try {
+    const scriptPath = getWorkerScriptPath()
     child = spawn(
       'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
       { windowsHide: true }
     )
   } catch (error) {
@@ -592,5 +605,13 @@ export function disposeMediaController(): void {
     } catch {
       // Ignore process termination errors.
     }
+  }
+  if (workerScriptPath) {
+    try {
+      unlinkSync(workerScriptPath)
+    } catch {
+      // Ignore temp file cleanup errors.
+    }
+    workerScriptPath = null
   }
 }
