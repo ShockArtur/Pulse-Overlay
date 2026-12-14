@@ -355,7 +355,7 @@ function Invoke-MediaCommand([string]$cmd) {
       }
       if (-not $focused) {
         try {
-          Start-Process -FilePath 'explorer.exe' -ArgumentList "shell:AppsFolder\$aumid" | Out-Null
+          Start-Process -FilePath 'explorer.exe' -ArgumentList "shell:AppsFolder\\$aumid" | Out-Null
         } catch {}
       }
     }
