@@ -219,6 +219,8 @@ export interface Settings {
   zodiacSign: ZodiacSign
   /** Whole-window opacity, 0.55..1. */
   opacity: number
+  /** Interface zoom factor (0.75..1.5), or null for automatic display-based scaling. */
+  uiScale?: number | null
   /** Accent color theme for the widget shell and controls. */
   accentTheme: AccentTheme
   /** Color theme mode: follow Windows ('system'), 'dark', or 'light'. */

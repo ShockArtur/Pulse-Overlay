@@ -25,6 +25,8 @@ export const windowState = {
   detachedCallbacks: null as DetachedWindowCallbacks | null,
   quitting: false,
   currentOpacity: 1,
+  currentUiScaleSetting: null as number | null,
+  currentZoomFactor: 1,
   currentAlwaysOnTop: true,
   previewOpacity: null as number | null,
   currentCorner: 'top-right' as Corner,

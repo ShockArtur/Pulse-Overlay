@@ -16,6 +16,8 @@ export const MIN_WINDOW_WIDTH = 300
 export const MAX_WINDOW_WIDTH = 760
 export const MIN_WINDOW_HEIGHT = 220
 export const MAX_WINDOW_HEIGHT = 1100
+export const MIN_UI_SCALE = 0.75
+export const MAX_UI_SCALE = 1.5
 
 export const DETACHED_WINDOW_WIDTH = 380
 export const DETACHED_WINDOW_HEIGHT = 320
@@ -186,6 +188,7 @@ export function createDefaultSettings(): Settings {
     newsRefreshSec: DEFAULT_NEWS_REFRESH_SEC,
     zodiacSign: 'leo',
     opacity: 0.92,
+    uiScale: null,
     accentTheme: 'cyan',
     themeMode: 'system',
     backdropMaterial: 'solid',

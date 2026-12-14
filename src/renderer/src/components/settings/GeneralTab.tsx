@@ -18,6 +18,8 @@ import {
   CORNER_LABELS,
   DEFAULT_DND_SETTINGS,
   HOTKEY,
+  MAX_UI_SCALE,
+  MIN_UI_SCALE,
   SECTION_LABELS,
 } from '../../../../shared/defaults';
 import { formatHotkey, formatIpcError } from '../../utils/format';
@@ -220,6 +222,46 @@ export function GeneralTab({
           />
           <p className="mt-2 text-[8.5px] leading-snug text-slate-600">
             Применяется ко всему окну. 100% — полностью непрозрачный виджет.
+          </p>
+        </div>
+
+        <div className="glass-inset mt-2 rounded-xl px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] text-slate-400">Масштаб интерфейса</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDraft({ ...draft, uiScale: null })}
+                className={`rounded-md border px-2 py-0.5 text-[9px] transition ${
+                  draft.uiScale == null
+                    ? 'border-cyan-300/35 bg-cyan-300/15 text-cyan-100'
+                    : 'border-white/10 bg-white/[0.03] text-slate-400 hover:bg-white/[0.06]'
+                }`}
+              >
+                Авто
+              </button>
+              <span className="font-mono text-[10px] tabular-nums text-cyan-200/80">
+                {draft.uiScale == null ? 'Авто' : `${Math.round(draft.uiScale * 100)}%`}
+              </span>
+            </div>
+          </div>
+          <Slider
+            id="ui-scale-range"
+            label="Ручной масштаб"
+            valueLabel={`${Math.round((draft.uiScale ?? 1) * 100)}%`}
+            min={Math.round(MIN_UI_SCALE * 100)}
+            max={Math.round(MAX_UI_SCALE * 100)}
+            step={5}
+            value={Math.round((draft.uiScale ?? 1) * 100)}
+            onChange={(val) => {
+              setDraft({ ...draft, uiScale: Math.round(val) / 100 });
+            }}
+            className="mt-2 w-full"
+            labelClassName="text-[9.5px] text-slate-500"
+            valueClassName="font-mono text-[9.5px] tabular-nums text-slate-400"
+          />
+          <p className="mt-1.5 text-[8.5px] leading-snug text-slate-600">
+            В режиме «Авто» масштаб подстраивается под разрешение и DPI экрана (на 1920×1080 при 100% — ровно 100%).
           </p>
         </div>
 
