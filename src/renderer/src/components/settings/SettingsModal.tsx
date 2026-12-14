@@ -5,6 +5,7 @@ import type { AccentTheme, Settings } from '../../../../shared/types';
 import {
   DEFAULT_MESSENGER_FEED_LIMIT,
   DEFAULT_MESSENGER_TAB_LIMIT,
+  DEFAULT_UI_SCALE,
   WINDOW_WIDTH,
 } from '../../../../shared/defaults';
 import { ContentTab } from './ContentTab';
@@ -53,6 +54,7 @@ export function SettingsModal({
   useEffect(() => {
     return () => {
       void window.widgetApi.window.previewOpacity(null);
+      void window.widgetApi.window.previewUiScale(null);
     };
   }, []);
 
@@ -98,6 +100,7 @@ export function SettingsModal({
         newsRefreshSec: draft.newsRefreshSec,
         zodiacSign: draft.zodiacSign,
         opacity: draft.opacity,
+        uiScale: draft.uiScale ?? DEFAULT_UI_SCALE,
         accentTheme: draft.accentTheme,
         themeMode: draft.themeMode ?? 'system',
         backdropMaterial: draft.backdropMaterial ?? 'solid',

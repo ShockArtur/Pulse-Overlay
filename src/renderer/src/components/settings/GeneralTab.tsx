@@ -226,12 +226,7 @@ export function GeneralTab({
           </p>
         </div>
 
-        <div
-          className="glass-inset mt-2 rounded-xl px-3 py-2.5"
-          onMouseLeave={() => {
-            void window.widgetApi.window.previewUiScale(null);
-          }}
-        >
+        <div className="glass-inset mt-2 rounded-xl px-3 py-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] text-slate-400">Масштаб интерфейса</span>
             <div className="flex items-center gap-1.5">

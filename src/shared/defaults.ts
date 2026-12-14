@@ -12,7 +12,7 @@ import type {
 
 export const WINDOW_WIDTH = 380
 export const WINDOW_HEIGHT = 750
-export const MIN_WINDOW_WIDTH = 300
+export const MIN_WINDOW_WIDTH = 280
 export const MAX_WINDOW_WIDTH = 760
 export const MIN_WINDOW_HEIGHT = 220
 export const MAX_WINDOW_HEIGHT = 1100
